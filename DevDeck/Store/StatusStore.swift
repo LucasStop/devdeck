@@ -62,17 +62,21 @@ final class StatusStore {
     private let vercel: any VercelClientProtocol
     private let github: any GitHubClientProtocol
     private let settings: SettingsStore
+    private let notifications: any NotificationPosting
+    private var failureTracker = DeployFailureTracker()
 
     init(
         keychain: any KeychainStore,
         vercel: any VercelClientProtocol,
         github: any GitHubClientProtocol,
-        settings: SettingsStore
+        settings: SettingsStore,
+        notifications: any NotificationPosting = NoopNotificationService()
     ) {
         self.keychain = keychain
         self.vercel = vercel
         self.github = github
         self.settings = settings
+        self.notifications = notifications
         self.expansion = ExpandedLineStore(keychain: keychain, vercel: vercel, github: github, settings: settings)
     }
 
@@ -107,60 +111,15 @@ final class StatusStore {
             pullRequestsFailed: pullRequestsOutcome.isFailed
         )
         lastRefreshAt = Date()
+        if deploymentResults.contains(where: { $0.outcome.value != nil }) {
+            let newlyFailed = failureTracker.record(deployments)
+            if settings.notifyOnFailure {
+                for deployment in newlyFailed {
+                    await notifications.notifyDeployFailed(deployment)
+                }
+            }
+        }
         await expansion.refresh(deployments: deployments, pullRequests: pullRequests)
-    }
-
-    /// Vermelho se o deploy mais recente de algum projeto falhou, em qualquer conta (mesmo com erro de outra fonte);
-    /// cinza se alguma fonte configurada falhou ou se não há deploy; verde caso contrário.
-    static func aggregate(
-        loadedDeployments: [Deployment],
-        deploymentsFailed: Bool,
-        pullRequestsFailed: Bool
-    ) -> MenuBarStatus {
-        let latest = latestPerProject(loadedDeployments)
-        if latest.contains(where: { $0.state == .error }) {
-            return .failed
-        }
-        if deploymentsFailed || pullRequestsFailed { return .noData }
-        return latest.isEmpty ? .noData : .ok
-    }
-
-    /// Deploy mais recente de cada projeto. Usado pelo status e pelo popover.
-    static func latestPerProject(_ deployments: [Deployment]) -> [Deployment] {
-        Dictionary(grouping: deployments, by: \.projectId)
-            .values
-            .compactMap { $0.max { $0.createdAt < $1.createdAt } }
-    }
-
-    /// Repos e orgs marcados de todas as contas, sem duplicar: o mesmo PR pode vir de duas buscas ou de duas contas.
-    static func union(_ pullRequests: [PullRequest]) -> [PullRequest] {
-        var seen = Set<URL>()
-        return pullRequests
-            .filter { seen.insert($0.url).inserted }
-            .sorted { $0.updatedAt > $1.updatedAt }
-    }
-
-    /// Mesmo deploy visto por duas contas (time compartilhado) conta uma vez.
-    static func uniqueDeployments(_ deployments: [Deployment]) -> [Deployment] {
-        var seen = Set<String>()
-        return deployments.filter { seen.insert($0.id).inserted }
-    }
-
-    /// Agregado do serviço: sem conta com token, notConfigured; se alguma conta falhou, failed; senão o que carregou.
-    static func aggregate<Element: Sendable>(
-        _ accounts: [AccountOutcome<[Element]>],
-        merge: ([Element]) -> [Element]
-    ) -> SourceOutcome<[Element]> {
-        guard !accounts.isEmpty else { return .notConfigured }
-        if let failure = accounts.compactMap({ $0.outcome.error }).first {
-            return .failed(failure)
-        }
-        return .loaded(merge(loaded(accounts)))
-    }
-
-    /// Dados de todas as contas que carregaram, num único array.
-    static func loaded<Element: Sendable>(_ accounts: [AccountOutcome<[Element]>]) -> [Element] {
-        accounts.flatMap { $0.outcome.value ?? [] }
     }
 
     private func markedCount(_ service: AccountService, _ count: (AccountSelection) -> Int) -> Int {
@@ -316,5 +275,60 @@ final class StatusStore {
     ) -> [AccountOutcome<[Element]>] {
         let position = Dictionary(uniqueKeysWithValues: accounts.enumerated().map { ($1.id, $0) })
         return results.sorted { (position[$0.account.id] ?? 0) < (position[$1.account.id] ?? 0) }
+    }
+}
+
+extension StatusStore {
+    /// Vermelho se o deploy mais recente de algum projeto falhou, em qualquer conta (mesmo com erro de outra fonte);
+    /// cinza se alguma fonte configurada falhou ou se não há deploy; verde caso contrário.
+    static func aggregate(
+        loadedDeployments: [Deployment],
+        deploymentsFailed: Bool,
+        pullRequestsFailed: Bool
+    ) -> MenuBarStatus {
+        let latest = latestPerProject(loadedDeployments)
+        if latest.contains(where: { $0.state == .error }) {
+            return .failed
+        }
+        if deploymentsFailed || pullRequestsFailed { return .noData }
+        return latest.isEmpty ? .noData : .ok
+    }
+
+    /// Deploy mais recente de cada projeto. Usado pelo status e pelo popover.
+    static func latestPerProject(_ deployments: [Deployment]) -> [Deployment] {
+        Dictionary(grouping: deployments, by: \.projectId)
+            .values
+            .compactMap { $0.max { $0.createdAt < $1.createdAt } }
+    }
+
+    /// Repos e orgs marcados de todas as contas, sem duplicar: o mesmo PR pode vir de duas buscas ou de duas contas.
+    static func union(_ pullRequests: [PullRequest]) -> [PullRequest] {
+        var seen = Set<URL>()
+        return pullRequests
+            .filter { seen.insert($0.url).inserted }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// Mesmo deploy visto por duas contas (time compartilhado) conta uma vez.
+    static func uniqueDeployments(_ deployments: [Deployment]) -> [Deployment] {
+        var seen = Set<String>()
+        return deployments.filter { seen.insert($0.id).inserted }
+    }
+
+    /// Agregado do serviço: sem conta com token, notConfigured; se alguma conta falhou, failed; senão o que carregou.
+    static func aggregate<Element: Sendable>(
+        _ accounts: [AccountOutcome<[Element]>],
+        merge: ([Element]) -> [Element]
+    ) -> SourceOutcome<[Element]> {
+        guard !accounts.isEmpty else { return .notConfigured }
+        if let failure = accounts.compactMap({ $0.outcome.error }).first {
+            return .failed(failure)
+        }
+        return .loaded(merge(loaded(accounts)))
+    }
+
+    /// Dados de todas as contas que carregaram, num único array.
+    static func loaded<Element: Sendable>(_ accounts: [AccountOutcome<[Element]>]) -> [Element] {
+        accounts.flatMap { $0.outcome.value ?? [] }
     }
 }

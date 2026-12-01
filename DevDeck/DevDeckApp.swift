@@ -17,7 +17,8 @@ struct DevDeckApp: App {
             keychain: keychain,
             vercel: vercel,
             github: github,
-            settings: settings
+            settings: settings,
+            notifications: NotificationService()
         )
         let scheduler = PollingScheduler(interval: settings.refreshInterval) { await store.refresh() }
         _store = State(initialValue: store)
