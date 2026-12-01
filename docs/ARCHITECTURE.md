@@ -3,12 +3,12 @@
 Visão das partes do sistema e de como se conectam. Cada parte aqui ganha uma linha em [TESTING.md](TESTING.md). Decisões difíceis de reverter viram ADR em [adr/](adr/).
 Parte com UI tem suas telas em [../design/telas.md](../design/telas.md).
 
-Status: <PREENCHER: rascunho | aprovada em AAAA-MM-DD>
+Status: rascunho <!-- aprovar trocando para "aprovada em AAAA-MM-DD" -->
 
 ## 1. Contexto
-- O que o sistema faz: <PREENCHER: 2-3 linhas, ligando ao PRD>
-- Quem usa e quem integra: <PREENCHER: usuários, sistemas externos>
-- Restrições: <PREENCHER: prazo, custo, plataforma, LGPD, offline, desempenho>
+- O que o sistema faz: app de menu bar nativo para macOS que mostra, num olhar, o status dos deploys recentes da Vercel e a fila de PRs do GitHub, com ícone de estado (verde, vermelho ou cinza) e notificação nativa quando um deploy falha (ver [PRD.md](PRD.md)).
+- Quem usa e quem integra: usado pelo Lucas no Mac no dia a dia. Integra diretamente com as APIs REST da Vercel e do GitHub e com serviços nativos do macOS (Keychain, UserNotifications e Login Item).
+- Restrições: prazo de 1 semana para o MVP rodando no Mac; custo zero (sem backend próprio); plataforma macOS 14+ com Swift 6 e SwiftUI; desempenho abaixo de 1% de CPU parado e abertura no login; tokens armazenados apenas no Keychain, nunca em arquivo ou log.
 
 ## 2. Partes do sistema
 
@@ -16,57 +16,87 @@ Inventário. Marcar `-` quando a parte não existe.
 
 | Parte | Responsabilidade | Tecnologia | Dono / pasta | Depende de | Dado sensível? |
 |---|---|---|---|---|---|
-| Interface (web / mobile / nativo) | <PREENCHER> | <PREENCHER> | <PREENCHER> | API | |
-| API / backend | | | | Domínio, Persistência | |
-| Domínio / regras de negócio | | | | | |
-| Persistência (banco, cache, arquivos) | | | | | |
-| Autenticação e permissões | | | | | |
-| Integrações externas | | | | | |
-| Jobs, filas, agendamentos | | | | | |
-| CLI / automações | | | | | |
-| Dados / ETL / ML | | | | | |
-| Infra, deploy e observabilidade | | | | | |
+| Interface (web / mobile / nativo) | Ícone na menu bar (verde, vermelho, cinza), popover com deploys da Vercel e fila de PRs do GitHub (`MenuBarView`), e tela de ajustes (`SettingsView`) | SwiftUI (AppKit onde necessário), macOS 14+ | `DevDeck/Views/` | Domínio, Persistência, Autenticação | Não (nunca expõe token em log) |
+| API / backend | `-` | `-` | `-` | `-` | `-` |
+| Domínio / regras de negócio | Estado global (`StatusStore`), cálculo do estado do ícone, detecção de novos deploys com falha, filtro de projetos monitorados e modelos tipados | Swift 6 (`@Observable`, sem dependência de SwiftUI) | `DevDeck/Store/`, `DevDeck/Models/` | Integrações externas, Persistência, Jobs | Não |
+| Persistência (banco, cache, arquivos) | Preferências não sensíveis (projetos monitorados, intervalo de atualização padrão 60 s, abrir no login) e último snapshot em memória | `UserDefaults` (atrás de protocolo) + `SMAppService` | `DevDeck/Storage/` | `-` | Não |
+| Autenticação e permissões | Armazenamento, leitura e remoção de tokens pessoais da Vercel e do GitHub; pedido de permissão de notificações | Keychain (`Security`) + `UserNotifications` (atrás de protocolos) | `DevDeck/Security/` | `-` | Sim (tokens GitHub e Vercel) |
+| Integrações externas | Cliente HTTP base (`APIClient`) e clientes tipados `VercelClient` (deploys recentes: estado, branch, horário) e `GitHubClient` (PRs abertos pelo usuário e pedidos de review) | `URLSession` + `Codable` (validação nas bordas) | `DevDeck/Networking/` | Autenticação | Sim (header `Authorization` em HTTPS) |
+| Jobs, filas, agendamentos | Polling periódico configurável (padrão 60 s) e disparo de notificação nativa em falha de deploy | Swift Concurrency (`Task` / `ContinuousClock`) + `UserNotifications` | `DevDeck/Services/` | Domínio, Integrações externas | Não |
+| CLI / automações | `-` | `-` | `-` | `-` | `-` |
+| Dados / ETL / ML | `-` | `-` | `-` | `-` | `-` |
+| Infra, deploy e observabilidade | Geração de projeto, lint, CI em macOS, empacotamento em `~/Applications/DevDeck.app` e logs locais sem segredos | XcodeGen (`project.yml`), SwiftLint, GitHub Actions, `OSLog` | `project.yml`, `.github/workflows/` | `-` | Não (tokens nunca logados) |
 
 ## 3. Diagrama
 
 ```mermaid
 flowchart LR
-  U[Usuário] --> UI[Interface]
-  UI --> API[API]
-  API --> D[Domínio]
-  D --> DB[(Banco)]
-  API --> EXT[Integração externa]
+  U[Usuário] --> UI[MenuBarView e SettingsView]
+  UI --> S[StatusStore]
+  UI --> SET[SettingsStore / UserDefaults]
+  UI --> KC[KeychainStore / Keychain]
+  POLL[PollingScheduler] --> S
+  S --> SET
+  S --> NOTIF[NotificationService / UserNotifications]
+  S --> VC[VercelClient]
+  S --> GH[GitHubClient]
+  VC --> HTTP[APIClient]
+  GH --> HTTP
+  HTTP --> KC
+  HTTP --> VAPI[Vercel API]
+  HTTP --> GAPI[GitHub API]
 ```
 
-<PREENCHER: ajustar às partes reais.>
-
 ## 4. Fluxos principais
-- <PREENCHER: fluxo 1, passo a passo entre as partes (liga a uma história do PRD)>
+- **Configuração inicial (`US-05`)**: o usuário abre `SettingsView`, informa os tokens da Vercel e do GitHub, escolhe os projetos monitorados, o intervalo de atualização (padrão 60 s) e a opção de abrir no login. Os tokens vão para o `KeychainStore`; as preferências vão para o `SettingsStore` (`UserDefaults` e `SMAppService`). O `StatusStore` dispara uma atualização imediata.
+- **Polling e ícone na menu bar (`US-01`)**: o `PollingScheduler` acorda no intervalo configurado e aciona o `StatusStore`, que chama `VercelClient` e `GitHubClient` em paralelo via `APIClient`. O `StatusStore` calcula o estado global — verde (tudo certo), vermelho (algum deploy monitorado falhou) ou cinza (sem tokens, sem dados ou erro de consulta) — e atualiza o ícone na menu bar.
+- **Consulta de deploys e PRs (`US-02`, `US-03`)**: ao clicar no ícone da menu bar, o `MenuBarView` lê o snapshot atual do `StatusStore` e lista os deploys recentes da Vercel (projeto, estado, branch e horário) e a fila de PRs do GitHub (abertos pelo usuário e pedidos de review).
+- **Notificação de deploy com falha (`US-04`)**: ao atualizar os deploys, o `StatusStore` compara com o conjunto de deploys já notificados. Se detectar um deploy novo em estado de falha, chama o `NotificationService` (`UserNotifications`) com projeto e branch, evitando alertas duplicados.
 
 ## 5. Dados
-- Entidades principais e relações: <PREENCHER: ou link para schema/ERD>
-- Retenção, backup e migração: <PREENCHER>
+- Entidades principais e relações:
+  - `Deployment`: `id`, `projectId`, `projectName`, `state`, `branch`, `createdAt`, `url`.
+  - `PullRequest`: `id`, `number`, `title`, `repository`, `author`, `role` (`authored` | `reviewRequested`), `updatedAt`, `url`.
+  - `MenuBarStatus`: `ok` (verde) | `failed` (vermelho) | `noData` (cinza).
+  - `AppSettings`: `monitoredProjectIds`, `refreshIntervalSeconds` (padrão `60`), `launchAtLogin`.
+- Retenção, backup e migração: sem banco de dados persistente no MVP. O snapshot de deploys e PRs vive apenas em memória e é renovado a cada polling. Preferências simples ficam em `UserDefaults` e tokens ficam no Keychain do macOS; não há migração de schema nem backup próprio.
 
 ## 6. Segurança e privacidade
-- Autenticação / autorização: <PREENCHER>
-- Segredos: variáveis de ambiente, nunca no repositório. Lista em `.env.example`.
-- Dados pessoais e LGPD: <PREENCHER>
+- Autenticação / autorização: tokens pessoais (PAT) da Vercel e do GitHub com escopo mínimo de leitura, configurados pelo usuário nos Ajustes.
+- Segredos: tokens armazenados exclusivamente no Keychain do macOS (`kSecAttrAccessibleWhenUnlocked`), nunca em `UserDefaults`, arquivo, repositório ou log. Não há `.env` em runtime (variáveis de ambiente não são usadas pelo app).
+- Dados pessoais e LGPD: app nativo de uso pessoal local no Mac, sem servidor intermediário, sem telemetria e sem coleta de dados de terceiros.
 
 ## 7. Ambientes e deploy
-- Ambientes: <PREENCHER: local, preview por PR, produção>
-- Portas locais: painel `3000`, site `3001` (regra global).
-- Deploy: <PREENCHER>; rollback: <PREENCHER>.
+- Ambientes: local (Mac do Lucas com Xcode/XcodeGen) e CI (GitHub Actions em runner macOS para build, lint e testes).
+- Portas locais: N/A (app nativo macOS, sem servidor HTTP local).
+- Deploy: build Release local com `xcodebuild -scheme DevDeck -configuration Release build`, instalação em `~/Applications/DevDeck.app` e remoção de `build.noindex/` e DerivedData. Rollback: reinstalar o `.app` anterior ou recompilar o commit anterior.
+- Distribuição: <PREENCHER: sem assinatura (uso pessoal) | assinatura com Apple Developer ID / notarização>.
 
 ## 8. Qualidade e operação
 - Estratégia de testes: [TESTING.md](TESTING.md).
-- Observabilidade (logs, métricas, alertas): <PREENCHER>
-- Requisitos não funcionais com meta: <PREENCHER: desempenho, disponibilidade, acessibilidade>
+- Observabilidade (logs, métricas, alertas): logs locais estruturados via `OSLog` (sem gravar tokens ou headers `Authorization`); falhas de rede ou autenticação exibidas diretamente no popover com ação clara.
+- Requisitos não funcionais com meta:
+  - Desempenho: `< 1%` de CPU parado (definição de pronto em [brief.md](brief.md)).
+  - Inicialização: abre no login via `SMAppService`.
+  - Acessibilidade: rótulos de acessibilidade no ícone da menu bar e nos itens do popover; cor nunca é o único sinal de estado.
+  - Compatibilidade: macOS 14+ (Sonoma e superiores).
 
 ## 9. Riscos e dívida conhecida
-- <PREENCHER: risco, impacto, mitigação>
+- Rate limit das APIs da Vercel ou do GitHub com polling a cada 60 s: impacto de dados desatualizados ou ícone cinza; mitigação com intervalo configurável, tratamento explícito de HTTP 429 e backoff temporário.
+- Notificações repetidas para o mesmo deploy falho entre ciclos de polling: impacto de ruído para o usuário; mitigação mantendo em memória o conjunto de `Deployment.id` já notificados.
+- Prompts repetidos do Keychain em builds sem assinatura: impacto de atrito a cada nova compilação; mitigação depende da decisão de assinatura/distribuição.
+- Viabilidade do uso de cota (Claude Code e AGY): risco de não existir fonte local confiável; mitigação isolando o tema num spike de 1 dia fora do caminho crítico do MVP (sai do escopo se inviável).
 
 ## 10. Decisões (ADR)
 
 | ADR | Decisão | Status |
 |---|---|---|
-| [0001](adr/0001-exemplo.md) | <PREENCHER> | proposta |
+| [0001](adr/0001-exemplo.md) | Tokens do GitHub e da Vercel exclusivamente no Keychain, nunca em arquivo ou log (registrado em [decisoes.md](decisoes.md)) | aceita (pendente formalizar ADR) |
+| — | Uso da cota (Claude Code e AGY) como spike de 1 dia fora do caminho crítico do MVP (registrado em [decisoes.md](decisoes.md)) | aceita (ver [decisoes.md](decisoes.md)) |
+| — | App nativo sem backend próprio, com efeitos de sistema (rede, Keychain, UserDefaults, notificações) atrás de protocolos para fakes nos testes | proposta |
+
+## Questões em aberto
+- Distribuição/assinatura do `.app`: compilar sem assinatura (uso pessoal) ou assinar com certificado Apple Developer (evita prompts repetidos do Keychain a cada rebuild)?
+- Seleção de projetos da Vercel nos Ajustes: carregar a lista de projetos pela API da Vercel para seleção ou permitir informar IDs/nomes manualmente?
+- Escopo da fila de PRs do GitHub: consultar PRs em todos os repositórios acessíveis pelo token ou filtrar por organizações/repositórios escolhidos nos Ajustes?
+- Clique em um deploy ou PR no popover: abrir a URL correspondente no navegador padrão?
