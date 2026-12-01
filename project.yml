@@ -1,0 +1,98 @@
+name: DevDeck
+
+options:
+  bundleIdPrefix: com.lucasstopinski.devdeck
+  deploymentTarget:
+    macOS: "14.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: 69D4S5TF8S
+    CODE_SIGN_IDENTITY: "-"
+    ENABLE_HARDENED_RUNTIME: YES
+
+targets:
+  DevDeck:
+    type: application
+    platform: macOS
+    sources:
+      - path: DevDeck
+        excludes:
+          - "**/.gitkeep"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lucasstopinski.devdeck.app
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_CFBundleDisplayName: DevDeck
+        GENERATE_INFOPLIST_FILE: YES
+        COMBINE_HIDPI_IMAGES: YES
+
+  DevDeckTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: DevDeckTests
+        excludes:
+          - "**/.gitkeep"
+          - "Fixtures/**"
+      - path: DevDeckTests/Fixtures
+        buildPhase: resources
+        excludes:
+          - "**/.gitkeep"
+    dependencies:
+      - target: DevDeck
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lucasstopinski.devdeck.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  DevDeckUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - path: DevDeckUITests
+        excludes:
+          - "**/.gitkeep"
+    dependencies:
+      - target: DevDeck
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.lucasstopinski.devdeck.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: DevDeck
+
+schemes:
+  DevDeck:
+    build:
+      targets:
+        DevDeck: all
+        DevDeckTests: [test]
+        DevDeckUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - name: DevDeckTests
+          parallelizable: true
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+
+  DevDeckUITests:
+    build:
+      targets:
+        DevDeck: all
+        DevDeckUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - name: DevDeckUITests
