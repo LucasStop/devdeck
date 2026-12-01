@@ -23,3 +23,5 @@ Status: rascunho, em revisão, aprovada, implementada.
 Notas: Ajustes ganhou o toggle "Notificar quando um deploy falhar" (aprovado junto). Estado nunca só por cor: glifo e texto acompanham.
 
 Ícone da menu bar (aprovado em 2026-12-01, D01 a D03): a bolinha colorida com "DD" virou um glifo por estado, `checkmark.circle.fill` verde, `exclamationmark.triangle.fill` vermelho e `questionmark.circle` cinza (template, acompanha a menu bar). Verde e vermelho usam imagem não-template porque a label do `MenuBarExtra` é desenhada como template e perderia a cor.
+
+Popover (implementação de #16/#17, 2026-12-01): ícones de estado em SF Symbols (mesma decisão do ícone da menu bar); repositório como `owner/repo`; rodapé "Atualizado agora" abaixo de 60 s e "Última consulta" quando há falha; textos de vazio e erro que não estavam no protótipo ("Nenhum deploy recente.", "Nenhum PR aberto.", "Token da Vercel não configurado."); carregamento só desabilita "Recarregar", sem skeleton. Status do CI na linha de PR ficou para https://github.com/LucasStop/devdeck/issues/29.

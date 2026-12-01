@@ -4,11 +4,21 @@ import Observation
 enum SourceOutcome<Value: Sendable>: Sendable {
     case notConfigured
     case loaded(Value)
-    case failed
+    case failed(any Error)
 
     var value: Value? {
         if case let .loaded(value) = self { return value }
         return nil
+    }
+
+    var isNotConfigured: Bool {
+        if case .notConfigured = self { return true }
+        return false
+    }
+
+    var isFailed: Bool {
+        if case .failed = self { return true }
+        return false
     }
 }
 
@@ -18,8 +28,13 @@ final class StatusStore {
     private static let deploymentsPerProject = 10
 
     private(set) var status: MenuBarStatus = .noData
-    private(set) var deployments: [Deployment] = []
-    private(set) var pullRequests: [PullRequest] = []
+    private(set) var deploymentsOutcome: SourceOutcome<[Deployment]> = .notConfigured
+    private(set) var pullRequestsOutcome: SourceOutcome<[PullRequest]> = .notConfigured
+    private(set) var lastRefreshAt: Date?
+    private(set) var isRefreshing = false
+
+    var deployments: [Deployment] { deploymentsOutcome.value ?? [] }
+    var pullRequests: [PullRequest] { pullRequestsOutcome.value ?? [] }
 
     private let keychain: any KeychainStore
     private let vercel: any VercelClientProtocol
@@ -32,14 +47,18 @@ final class StatusStore {
     }
 
     func refresh() async {
-        async let deploymentsResult = loadDeployments()
-        async let pullRequestsResult = loadPullRequests()
-        let deploymentsOutcome = await deploymentsResult
-        let pullRequestsOutcome = await pullRequestsResult
+        isRefreshing = true
+        defer { isRefreshing = false }
 
-        deployments = deploymentsOutcome.value ?? []
-        pullRequests = pullRequestsOutcome.value ?? []
-        status = Self.aggregate(deployments: deploymentsOutcome, pullRequests: pullRequestsOutcome)
+        async let deploymentsLoaded = loadDeployments()
+        async let pullRequestsLoaded = loadPullRequests()
+        let deploymentsResult = await deploymentsLoaded
+        let pullRequestsResult = await pullRequestsLoaded
+
+        deploymentsOutcome = deploymentsResult
+        pullRequestsOutcome = pullRequestsResult
+        status = Self.aggregate(deployments: deploymentsResult, pullRequests: pullRequestsResult)
+        lastRefreshAt = Date()
     }
 
     /// Vermelho se o deploy mais recente de algum projeto falhou (mesmo com erro do GitHub);
@@ -52,12 +71,12 @@ final class StatusStore {
         if latest.contains(where: { $0.state == .error }) {
             return .failed
         }
-        if case .failed = deployments { return .noData }
-        if case .failed = pullRequests { return .noData }
+        if deployments.isFailed || pullRequests.isFailed { return .noData }
         return latest.isEmpty ? .noData : .ok
     }
 
-    private static func latestPerProject(_ deployments: [Deployment]) -> [Deployment] {
+    /// Deploy mais recente de cada projeto. Usado pelo status e pelo popover.
+    static func latestPerProject(_ deployments: [Deployment]) -> [Deployment] {
         Dictionary(grouping: deployments, by: \.projectId)
             .values
             .compactMap { $0.max { $0.createdAt < $1.createdAt } }
@@ -83,7 +102,7 @@ final class StatusStore {
             }
             return .loaded(deployments)
         } catch {
-            return .failed
+            return .failed(error)
         }
     }
 
@@ -92,7 +111,7 @@ final class StatusStore {
             guard let token = try keychain.read(for: .github) else { return .notConfigured }
             return .loaded(try await github.fetchPullRequests(token: token))
         } catch {
-            return .failed
+            return .failed(error)
         }
     }
 }

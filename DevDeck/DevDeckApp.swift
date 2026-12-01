@@ -17,7 +17,7 @@ struct DevDeckApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuBarView()
+            MenuBarView(store: store)
         } label: {
             MenuBarStatusIcon(status: store.status)
                 .task { scheduler.start() }
