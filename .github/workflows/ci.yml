@@ -19,27 +19,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # TODO: tirar a guarda quando o código existir (repo nasceu só com docs).
-      - name: Tem código?
-        id: has
-        run: echo "ok=$([ -f project.yml ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-
       - name: Ferramentas
-        if: steps.has.outputs.ok == 'true'
         run: brew install xcodegen swiftlint
 
       - name: Gerar projeto
-        if: steps.has.outputs.ok == 'true'
         run: xcodegen generate
 
       - name: SwiftLint
-        if: steps.has.outputs.ok == 'true'
         run: swiftlint --strict
-        continue-on-error: true # TODO: tirar quando o repo passar limpo
 
       - name: Testes
-        if: steps.has.outputs.ok == 'true'
-        # Ajustar scheme e destino ao projeto (ex.: 'platform=macOS' ou simulador iOS).
-        run: xcodebuild test -scheme "$SCHEME" -destination 'platform=macOS'
-        env:
-          SCHEME: <PREENCHER>
+        # sem assinatura no CI: o time pessoal só existe no Mac do Lucas
+        run: xcodebuild test -scheme DevDeck -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO
