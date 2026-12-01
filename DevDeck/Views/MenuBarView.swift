@@ -1,15 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Altura natural da lista, medida por dentro do ScrollView (onGeometryChange é macOS 15; o alvo é 14).
-private struct ListHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = nextValue()
-    }
-}
-
 /// Popover da menu bar (D01 v2): abas Vercel e GitHub com contagem, busca da aba ativa,
 /// lista com a altura do conteúdo (até 360 pt; acima disso rola) e rodapé sempre visível.
 /// Linhas expansíveis (D06) em `PopoverLines.swift`.
@@ -19,7 +10,6 @@ struct MenuBarView: View {
     @Environment(\.openSettings) private var openSettings
     @State private var tab: PopoverTab = .vercel
     @State private var query = ""
-    @State private var listHeight: CGFloat = 0
     private let opener = SystemURLOpener()
 
     var body: some View {
@@ -42,15 +32,13 @@ struct MenuBarView: View {
                 tabPicker(model)
                 searchField
                 // Altura = conteúdo (inclusive avisos e vazio), até 360 pt; o rodapé fica fora do scroll.
-                ScrollView {
-                    listContent(model)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(GeometryReader { proxy in
-                            Color.clear.preference(key: ListHeightKey.self, value: proxy.size.height)
-                        })
+                // Cabe em 360 pt: sem scroll, na altura do conteúdo; senão rola.
+                // (A medição por PreferenceKey ficava em 0 no MenuBarExtra e escondia a lista.)
+                ViewThatFits(in: .vertical) {
+                    list(model)
+                    ScrollView { list(model) }
                 }
-                .frame(height: min(listHeight, 360))
-                .onPreferenceChange(ListHeightKey.self) { listHeight = $0 }
+                .frame(maxHeight: 360)
                 Divider()
                 footer(model)
             }
@@ -87,6 +75,10 @@ struct MenuBarView: View {
     }
 
     // MARK: - Listas
+
+    private func list(_ model: PopoverViewModel) -> some View {
+        listContent(model).frame(maxWidth: .infinity, alignment: .leading)
+    }
 
     @ViewBuilder
     private func listContent(_ model: PopoverViewModel) -> some View {
