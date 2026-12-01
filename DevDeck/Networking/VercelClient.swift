@@ -5,6 +5,8 @@ protocol VercelClientProtocol: Sendable {
     func fetchProjects(token: String, teamId: String?) async throws -> [VercelProject]
     func fetchDeployments(projectId: String, token: String, teamId: String?, limit: Int) async throws -> [Deployment]
     func fetchBuildEvents(deploymentId: String, token: String, teamId: String?) async throws -> [BuildLogEvent]
+    /// Username da conta do token (`GET /v2/user`). Usado para validar o token e mostrar o nome da conta.
+    func fetchLogin(token: String) async throws -> String
 }
 
 struct VercelClient: VercelClientProtocol, Sendable {
@@ -81,6 +83,15 @@ struct VercelClient: VercelClientProtocol, Sendable {
         return response.map { event in
             BuildLogEvent(createdAt: Date(timeIntervalSince1970: Double(event.created) / 1_000.0), text: event.text)
         }
+    }
+
+    func fetchLogin(token: String) async throws -> String {
+        let request = try makeRequest(path: "/v2/user", queryItems: [], token: token)
+        let response: UserResponse = try await apiClient.send(request)
+        guard !response.user.username.isEmpty else {
+            throw APIError.decodingFailed("Vercel user missing username")
+        }
+        return response.user.username
     }
 
     private func teamQueryItems(_ teamId: String?) -> [URLQueryItem] {
@@ -205,6 +216,14 @@ private struct BuildEventDTO: Decodable, Sendable {
 
 private struct BuildEventPayloadDTO: Decodable, Sendable {
     let text: String?
+}
+
+private struct UserResponse: Decodable, Sendable {
+    let user: UserDTO
+}
+
+private struct UserDTO: Decodable, Sendable {
+    let username: String
 }
 
 private struct DeploymentMetaDTO: Decodable, Sendable {

@@ -80,13 +80,24 @@ struct MenuBarView: View {
         listContent(model).frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// Avisos de conta com erro (outra conta trouxe dados) ficam acima da lista.
     @ViewBuilder
     private func listContent(_ model: PopoverViewModel) -> some View {
-        switch tab {
-        case .vercel:
-            deploymentList(model.deploymentSection(matching: query), model)
-        case .github:
-            pullRequestList(model.pullRequestSection(matching: query), model)
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(model.accountWarnings(for: tab), id: \.self) { warning in
+                Text(warning)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+            }
+            switch tab {
+            case .vercel:
+                deploymentList(model.deploymentSection(matching: query), model)
+            case .github:
+                pullRequestList(model.pullRequestSection(matching: query), model)
+            }
         }
     }
 

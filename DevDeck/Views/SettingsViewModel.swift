@@ -1,45 +1,55 @@
 import Foundation
 import Observation
 
-/// Ajustes (D04). Edita rascunhos e só grava no `Save`. Tokens vão para o Keychain e nunca voltam para a tela.
-/// Tudo começa desmarcado: fonte sem nada marcado não aparece no popover.
+/// Estado do token de uma conta na lista de Ajustes.
+enum AccountTokenState: Equatable, Sendable {
+    case notConfigured
+    case saved
+    /// O token salvo não validou no login: a linha mostra "token inválido".
+    case invalid
+}
+
+/// Ajustes (D07). Edita rascunhos e só grava no `Save`: contas (adicionar, remover, rótulo), tokens e a seleção de cada conta.
+/// Tokens vão para o Keychain e nunca voltam para a tela. Tudo começa desmarcado.
 @MainActor
 @Observable
 final class SettingsViewModel {
     static let intervalRange = 15...3_600
     static let intervalStep = 15
 
-    var vercelDraft = ""
-    var githubDraft = ""
     var intervalSeconds = SettingsStore.defaultRefreshIntervalSeconds
     var launchAtLogin = false
     var notifyOnFailure = true
-    /// nil = conta pessoal.
-    var teamDraft: String?
     var projectSearch = ""
     var repositorySearch = ""
 
-    private(set) var monitoredProjectDraft: Set<String> = []
-    private(set) var monitoredRepositoryDraft: Set<String> = []
-    private(set) var monitoredOrganizationDraft: Set<String> = []
-    private(set) var organizations: [GitHubOrganization] = []
-    private(set) var organizationsMessage: String?
-    private(set) var isLoadingOrganizations = false
-    private(set) var teams: [VercelTeam] = []
-    private(set) var teamsMessage: String?
-    private(set) var projects: [VercelProject] = []
-    private(set) var projectsMessage: String?
-    private(set) var isLoadingProjects = false
-    private(set) var repositories: [GitHubRepository] = []
-    private(set) var repositoriesMessage: String?
-    private(set) var isLoadingRepositories = false
-    private(set) var savedTokens: Set<KeychainAccount> = []
+    /// Contas em edição, dos dois serviços, na ordem da lista. Só chegam ao `SettingsStore` no `save()`.
+    private(set) var accounts: [Account] = []
+    /// Contas removidas no rascunho: token e seleção saem no `save()`.
+    private(set) var removedAccounts: [Account] = []
+    private(set) var selectedGitHubAccountID: UUID?
+    private(set) var selectedVercelAccountID: UUID?
+    private(set) var tokenDrafts: [UUID: String] = [:]
+    var selectionDrafts: [UUID: AccountSelection] = [:]
+    private(set) var tokenStates: [UUID: AccountTokenState] = [:]
+
+    var organizations: [GitHubOrganization] = []
+    var organizationsMessage: String?
+    var isLoadingOrganizations = false
+    var repositories: [GitHubRepository] = []
+    var repositoriesMessage: String?
+    var isLoadingRepositories = false
+    var teams: [VercelTeam] = []
+    var teamsMessage: String?
+    var projects: [VercelProject] = []
+    var projectsMessage: String?
+    var isLoadingProjects = false
     private(set) var errorMessage: String?
 
     private let keychain: any KeychainStore
     private let settings: SettingsStore
-    private let vercel: any VercelClientProtocol
-    private let github: any GitHubClientProtocol
+    let vercel: any VercelClientProtocol
+    let github: any GitHubClientProtocol
     private let onSaved: @MainActor () -> Void
 
     init(
@@ -55,100 +65,118 @@ final class SettingsViewModel {
         self.github = github
         self.onSaved = onSaved
         resetDrafts()
-        refreshSavedTokens()
+        refreshTokenStates()
     }
 
-    /// Ao abrir a tela: descarta rascunhos não salvos e carrega times, projetos e repositórios.
+    /// Ao abrir a tela: descarta rascunhos não salvos, completa o login das contas que ainda não o têm
+    /// e carrega as listas das contas selecionadas.
     func reload() async {
         resetDrafts()
-        refreshSavedTokens()
-        await loadTeams()
-        await loadProjects()
-        await loadRepositories()
-        await loadOrganizations()
+        await resolveMissingLogins()
+        refreshTokenStates()
+        await loadLists(for: .vercel)
+        await loadLists(for: .github)
     }
 
-    func isProjectMonitored(_ id: String) -> Bool {
-        monitoredProjectDraft.contains(id)
+    // MARK: - Contas
+
+    func accounts(for service: AccountService) -> [Account] {
+        accounts.filter { $0.service == service }
     }
 
-    func isRepositoryMonitored(_ fullName: String) -> Bool {
-        monitoredRepositoryDraft.contains(fullName)
+    /// Conta que o painel do serviço mostra (token, seleção e listas). nil se não há conta.
+    func selectedAccount(for service: AccountService) -> Account? {
+        let id = selectedID(for: service)
+        return accounts.first { $0.id == id }
     }
 
-    func isOrganizationMonitored(_ login: String) -> Bool {
-        monitoredOrganizationDraft.contains(login)
+    func tokenState(for accountID: UUID) -> AccountTokenState {
+        tokenStates[accountID] ?? .notConfigured
     }
 
-    func toggleProject(_ id: String) {
-        monitoredProjectDraft = Self.toggled(monitoredProjectDraft, id)
+    /// Troca a conta do painel e recarrega as listas dela.
+    func selectAccount(_ id: UUID) async {
+        guard let account = accounts.first(where: { $0.id == id }) else { return }
+        setSelectedID(id, for: account.service)
+        await loadLists(for: account.service)
     }
 
-    func toggleRepository(_ fullName: String) {
-        monitoredRepositoryDraft = Self.toggled(monitoredRepositoryDraft, fullName)
+    /// Conta nova no rascunho, já selecionada. Sem token, o painel pede o token.
+    func addAccount(_ service: AccountService) async {
+        let account = Account(id: UUID(), service: service, label: "Nova conta", login: nil)
+        accounts.append(account)
+        selectionDrafts[account.id] = AccountSelection()
+        await selectAccount(account.id)
     }
 
-    func toggleOrganization(_ login: String) {
-        monitoredOrganizationDraft = Self.toggled(monitoredOrganizationDraft, login)
+    /// Remove a conta no rascunho. Token e seleção só saem no `save()`.
+    func removeAccount(_ id: UUID) async {
+        guard let account = accounts.first(where: { $0.id == id }) else { return }
+        accounts.removeAll { $0.id == id }
+        removedAccounts.append(account)
+        tokenDrafts[id] = nil
+        selectionDrafts[id] = nil
+        guard selectedID(for: account.service) == id else { return }
+        setSelectedID(accounts(for: account.service).first?.id, for: account.service)
+        await loadLists(for: account.service)
     }
 
-    /// "N de M marcadas": conta só o que está carregado na lista.
-    var checkedOrganizationCount: Int {
-        organizations.filter { isOrganizationMonitored($0.login) }.count
+    func setLabel(_ label: String, for id: UUID) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        accounts[index].label = label
     }
 
-    /// Marca ou desmarca de uma vez o que a busca está mostrando.
-    func setFilteredProjects(checked: Bool) {
-        let ids = Set(filteredProjects.map(\.id))
-        monitoredProjectDraft = checked ? monitoredProjectDraft.union(ids) : monitoredProjectDraft.subtracting(ids)
+    func tokenDraft(for id: UUID) -> String {
+        tokenDrafts[id] ?? ""
     }
 
-    func setFilteredRepositories(checked: Bool) {
-        let names = Set(filteredRepositories.map(\.fullName))
-        monitoredRepositoryDraft = checked
-            ? monitoredRepositoryDraft.union(names) : monitoredRepositoryDraft.subtracting(names)
+    func setTokenDraft(_ value: String, for id: UUID) {
+        tokenDrafts[id] = value
     }
 
-    /// "N de M marcados": conta só o que está carregado na lista.
-    var checkedProjectCount: Int {
-        projects.filter { isProjectMonitored($0.id) }.count
-    }
+    // MARK: - Gravação
 
-    var checkedRepositoryCount: Int {
-        repositories.filter { isRepositoryMonitored($0.fullName) }.count
-    }
-
-    /// Filtro da busca de Ajustes: case-insensitive, sobre o nome do projeto ou do repositório.
-    var filteredProjects: [VercelProject] {
-        Self.filter(projects, query: projectSearch, name: \.name)
-    }
-
-    var filteredRepositories: [GitHubRepository] {
-        Self.filter(repositories, query: repositorySearch, name: \.fullName)
-    }
-
+    /// Ordem: token novo no Keychain (falha para aqui, nada mais muda), validação do login, depois contas e seleções.
     func save() async {
         errorMessage = nil
-        let vercelChanged = !vercelDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let githubChanged = !githubDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let typed: [(account: Account, token: String)] = accounts.compactMap { account in
+            let token = (tokenDrafts[account.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return token.isEmpty ? nil : (account, token)
+        }
         do {
-            for (account, draft) in [(KeychainAccount.vercel, vercelDraft), (.github, githubDraft)]
-            where !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                try keychain.save(draft, for: account)
+            for entry in typed {
+                try keychain.save(entry.token, for: entry.account.keychainAccount)
+            }
+            for account in removedAccounts {
+                try keychain.delete(for: account.keychainAccount)
             }
         } catch {
             errorMessage = "Não deu para salvar o token no Keychain. Tente de novo."
-            refreshSavedTokens()
+            refreshTokenStates()
             return
         }
-        vercelDraft = ""
-        githubDraft = ""
-        refreshSavedTokens()
 
-        settings.vercelTeamId = teamDraft
-        settings.monitoredProjectIds = monitoredProjectDraft
-        settings.monitoredRepositories = monitoredRepositoryDraft
-        settings.monitoredOrganizations = monitoredOrganizationDraft
+        for entry in typed {
+            do {
+                let login = try await fetchLogin(for: entry.account.service, token: entry.token)
+                setLogin(login, for: entry.account.id)
+                tokenStates[entry.account.id] = .saved
+            } catch {
+                tokenStates[entry.account.id] = .invalid
+            }
+        }
+        tokenDrafts = [:]
+
+        for account in removedAccounts {
+            settings.removeSelection(for: account.id)
+        }
+        for account in accounts {
+            settings.setSelection(selectionDrafts[account.id] ?? AccountSelection(), for: account.id)
+        }
+        settings.accounts = accounts
+        removedAccounts = []
+        refreshTokenStates()
+
         settings.refreshIntervalSeconds = intervalSeconds
         settings.notifyOnFailure = notifyOnFailure
         if launchAtLogin != settings.launchAtLogin {
@@ -160,112 +188,104 @@ final class SettingsViewModel {
             }
         }
 
-        if vercelChanged {
-            await loadTeams()
-            await loadProjects()
-        }
-        if githubChanged {
-            await loadRepositories()
-            await loadOrganizations()
-        }
+        await loadLists(for: .vercel)
+        await loadLists(for: .github)
         onSaved()
     }
 
-    /// Chamado ao trocar o time no seletor: recarrega a lista de projetos do time escolhido no rascunho.
-    func loadProjects() async {
-        projectsMessage = nil
-        guard let token = try? keychain.read(for: .vercel) else {
-            projects = []
-            projectsMessage = "Salve o token da Vercel para escolher os projetos."
-            return
-        }
-        isLoadingProjects = true
-        defer { isLoadingProjects = false }
-        do {
-            projects = try await vercel.fetchProjects(token: token, teamId: teamDraft)
-        } catch {
-            projects = []
-            projectsMessage = SourceFailureMessage.text(resource: "os projetos", tokenOwner: "da Vercel", error: error)
-        }
-    }
-
-    private func loadTeams() async {
-        teamsMessage = nil
-        guard let token = try? keychain.read(for: .vercel) else {
-            teams = []
-            return
-        }
-        do {
-            teams = try await vercel.fetchTeams(token: token)
-        } catch {
-            teams = []
-            teamsMessage = SourceFailureMessage.text(resource: "os times", tokenOwner: "da Vercel", error: error)
-        }
-    }
-
-    /// Erro de listagem fica na seção de organizações; não derruba a aba nem a lista de repositórios.
-    private func loadOrganizations() async {
-        organizationsMessage = nil
-        guard let token = try? keychain.read(for: .github) else {
-            organizations = []
-            organizationsMessage = "Salve o token do GitHub para escolher as organizações."
-            return
-        }
-        isLoadingOrganizations = true
-        defer { isLoadingOrganizations = false }
-        do {
-            organizations = try await github.fetchOrganizations(token: token)
-        } catch {
-            organizations = []
-            organizationsMessage = SourceFailureMessage.text(
-                resource: "as organizações",
-                tokenOwner: "do GitHub",
-                error: error
-            )
-        }
-    }
-
-    private func loadRepositories() async {
-        repositoriesMessage = nil
-        guard let token = try? keychain.read(for: .github) else {
-            repositories = []
-            repositoriesMessage = "Salve o token do GitHub para escolher os repositórios."
-            return
-        }
-        isLoadingRepositories = true
-        defer { isLoadingRepositories = false }
-        do {
-            repositories = try await github.fetchRepositories(token: token)
-        } catch {
-            repositories = []
-            repositoriesMessage = SourceFailureMessage.text(
-                resource: "os repositórios",
-                tokenOwner: "do GitHub",
-                error: error
-            )
-        }
-    }
+    // MARK: - Estado interno
 
     private func resetDrafts() {
-        vercelDraft = ""
-        githubDraft = ""
+        accounts = settings.accounts
+        removedAccounts = []
+        tokenDrafts = [:]
+        selectionDrafts = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, settings.selection(for: $0.id)) })
+        selectedGitHubAccountID = validSelection(selectedGitHubAccountID, for: .github)
+        selectedVercelAccountID = validSelection(selectedVercelAccountID, for: .vercel)
         intervalSeconds = settings.refreshIntervalSeconds
         launchAtLogin = settings.launchAtLogin
         notifyOnFailure = settings.notifyOnFailure
-        teamDraft = settings.vercelTeamId
-        monitoredProjectDraft = settings.monitoredProjectIds
-        monitoredRepositoryDraft = settings.monitoredRepositories
-        monitoredOrganizationDraft = settings.monitoredOrganizations
         projectSearch = ""
         repositorySearch = ""
         errorMessage = nil
     }
 
-    private func refreshSavedTokens() {
-        savedTokens = Set(KeychainAccount.allCases.filter { (try? keychain.read(for: $0)) != nil })
+    /// Login das contas salvas antes desta versão (migração) ou sem validação ainda.
+    private func resolveMissingLogins() async {
+        var changed = false
+        for account in accounts where account.login == nil {
+            guard let token = readToken(for: account),
+                  let login = try? await fetchLogin(for: account.service, token: token) else { continue }
+            setLogin(login, for: account.id)
+            changed = true
+        }
+        if changed {
+            settings.accounts = accounts
+        }
     }
 
-    private static func toggled(_ selection: Set<String>, _ id: String) -> Set<String> {
+    private func refreshTokenStates() {
+        var states: [UUID: AccountTokenState] = [:]
+        for account in accounts {
+            guard readToken(for: account) != nil else {
+                states[account.id] = .notConfigured
+                continue
+            }
+            states[account.id] = tokenStates[account.id] == .invalid ? .invalid : .saved
+        }
+        tokenStates = states
+    }
+
+    private func fetchLogin(for service: AccountService, token: String) async throws -> String {
+        switch service {
+        case .github: try await github.fetchLogin(token: token)
+        case .vercel: try await vercel.fetchLogin(token: token)
+        }
+    }
+
+    private func setLogin(_ login: String, for id: UUID) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        accounts[index].login = login
+    }
+
+    func readToken(for account: Account) -> String? {
+        try? keychain.read(for: account.keychainAccount)
+    }
+
+    private func selectedID(for service: AccountService) -> UUID? {
+        switch service {
+        case .github: selectedGitHubAccountID
+        case .vercel: selectedVercelAccountID
+        }
+    }
+
+    private func setSelectedID(_ id: UUID?, for service: AccountService) {
+        switch service {
+        case .github: selectedGitHubAccountID = id
+        case .vercel: selectedVercelAccountID = id
+        }
+    }
+
+    /// Mantém a conta selecionada se ainda existe; senão, a primeira do serviço.
+    private func validSelection(_ current: UUID?, for service: AccountService) -> UUID? {
+        let ofService = accounts(for: service)
+        if let current, ofService.contains(where: { $0.id == current }) { return current }
+        return ofService.first?.id
+    }
+
+    func selection(for service: AccountService) -> AccountSelection {
+        guard let id = selectedAccount(for: service)?.id else { return AccountSelection() }
+        return selectionDrafts[id] ?? AccountSelection()
+    }
+
+    func updateSelection(for service: AccountService, _ change: (inout AccountSelection) -> Void) {
+        guard let id = selectedAccount(for: service)?.id else { return }
+        var selection = selectionDrafts[id] ?? AccountSelection()
+        change(&selection)
+        selectionDrafts[id] = selection
+    }
+
+    static func toggled(_ selection: Set<String>, _ id: String) -> Set<String> {
         var updated = selection
         if updated.contains(id) {
             updated.remove(id)
@@ -275,7 +295,7 @@ final class SettingsViewModel {
         return updated
     }
 
-    private static func filter<Item>(_ items: [Item], query: String, name: KeyPath<Item, String>) -> [Item] {
+    static func filter<Item>(_ items: [Item], query: String, name: KeyPath<Item, String>) -> [Item] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !term.isEmpty else { return items }
         return items.filter { $0[keyPath: name].localizedCaseInsensitiveContains(term) }

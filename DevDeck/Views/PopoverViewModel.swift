@@ -131,49 +131,69 @@ final class PopoverViewModel {
 
     var isRefreshing: Bool { store.isRefreshing }
 
-    /// Contagem da aba (sem busca): deploys mais recentes dos projetos marcados.
-    var deploymentCount: Int { Self.deploymentRows(store.deployments, now: now).count }
+    /// Contagem da aba (sem busca): deploys mais recentes dos projetos marcados, de todas as contas.
+    var deploymentCount: Int { deploymentRows(store.deployments).count }
 
-    /// Contagem da aba (sem busca): PRs dos repositórios marcados.
-    var pullRequestCount: Int { Self.pullRequestRows(store.pullRequests, now: now).count }
+    /// Contagem da aba (sem busca): PRs dos repositórios e orgs marcados, de todas as contas.
+    var pullRequestCount: Int { pullRequestRows(store.pullRequests).count }
 
     func deploymentSection(matching query: String) -> SourceSection<DeploymentRow> {
         if store.markedProjectCount == 0, !store.deploymentsOutcome.isNotConfigured { return .nothingMarked }
-        switch store.deploymentsOutcome {
-        case .notConfigured:
-            return .notConfigured
-        case let .failed(error):
-            return .failed(message: SourceFailureMessage.text(
+        if store.deploymentsOutcome.isNotConfigured { return .notConfigured }
+        // Só falhou se nenhuma conta trouxe dados; com dados de outra conta, o erro vai como aviso.
+        if store.deploymentAccounts.allSatisfy({ $0.outcome.isFailed }) {
+            return .failed(message: failureMessages(
+                store.deploymentAccounts,
+                service: .vercel,
                 resource: "os deploys",
-                tokenOwner: "da Vercel",
-                error: error
-            ))
-        case let .loaded(deployments):
-            return Self.section(
-                Self.deploymentRows(deployments, now: now),
-                query: query,
-                fields: { [$0.projectName, $0.branch] }
-            )
+                tokenOwner: "da Vercel"
+            ).joined(separator: "\n"))
         }
+        return Self.section(
+            deploymentRows(store.deployments),
+            query: query,
+            fields: { [$0.projectName, $0.branch] }
+        )
     }
 
     func pullRequestSection(matching query: String) -> SourceSection<PullRequestRow> {
         let nothingMarked = store.markedRepositoryCount == 0 && store.markedOrganizationCount == 0
         if nothingMarked, !store.pullRequestsOutcome.isNotConfigured { return .nothingMarked }
-        switch store.pullRequestsOutcome {
-        case .notConfigured:
-            return .notConfigured
-        case let .failed(error):
-            return .failed(message: SourceFailureMessage.text(
+        if store.pullRequestsOutcome.isNotConfigured { return .notConfigured }
+        if store.pullRequestAccounts.allSatisfy({ $0.outcome.isFailed }) {
+            return .failed(message: failureMessages(
+                store.pullRequestAccounts,
+                service: .github,
                 resource: "os PRs",
-                tokenOwner: "do GitHub",
-                error: error
-            ))
-        case let .loaded(pullRequests):
-            return Self.section(
-                Self.pullRequestRows(pullRequests, now: now),
-                query: query,
-                fields: { [$0.title, $0.repository] }
+                tokenOwner: "do GitHub"
+            ).joined(separator: "\n"))
+        }
+        return Self.section(
+            pullRequestRows(store.pullRequests),
+            query: query,
+            fields: { [$0.title, $0.repository] }
+        )
+    }
+
+    /// Avisos por conta com erro, quando outras contas do serviço trouxeram dados.
+    /// Com todas com erro, a seção mostra o erro no lugar da lista.
+    func accountWarnings(for tab: PopoverTab) -> [String] {
+        switch tab {
+        case .vercel:
+            guard !store.deploymentAccounts.allSatisfy({ $0.outcome.isFailed }) else { return [] }
+            return failureMessages(
+                store.deploymentAccounts,
+                service: .vercel,
+                resource: "os deploys",
+                tokenOwner: "da Vercel"
+            )
+        case .github:
+            guard !store.pullRequestAccounts.allSatisfy({ $0.outcome.isFailed }) else { return [] }
+            return failureMessages(
+                store.pullRequestAccounts,
+                service: .github,
+                resource: "os PRs",
+                tokenOwner: "do GitHub"
             )
         }
     }
@@ -233,6 +253,21 @@ final class PopoverViewModel {
         }
     }
 
+    /// Mensagem de cada conta com erro. Com 2+ contas no serviço, a mensagem leva o rótulo da conta.
+    private func failureMessages<Value: Sendable>(
+        _ accounts: [AccountOutcome<Value>],
+        service: AccountService,
+        resource: String,
+        tokenOwner: String
+    ) -> [String] {
+        accounts.compactMap { entry in
+            guard let error = entry.outcome.error else { return nil }
+            let text = SourceFailureMessage.text(resource: resource, tokenOwner: tokenOwner, error: error)
+            guard let label = store.sharedAccountLabel(for: entry.account.id, service: service) else { return text }
+            return "\(label): \(text)"
+        }
+    }
+
     /// Busca case-insensitive nos campos da linha. Consulta vazia devolve tudo.
     private static func section<Row: Equatable & Sendable>(
         _ rows: [Row],
@@ -247,15 +282,17 @@ final class PopoverViewModel {
         return matches.isEmpty ? .noMatch : .rows(matches)
     }
 
-    private static func deploymentRows(_ deployments: [Deployment], now: Date) -> [DeploymentRow] {
+    private func deploymentRows(_ deployments: [Deployment]) -> [DeploymentRow] {
         StatusStore.latestPerProject(deployments)
             .sorted { $0.createdAt > $1.createdAt }
             .map { deployment in
-                DeploymentRow(
+                let state = DeploymentPresentation.label(for: deployment.state)
+                let account = store.sharedAccountLabel(for: deployment.accountId, service: .vercel)
+                return DeploymentRow(
                     id: deployment.id,
                     projectName: deployment.projectName,
                     branch: deployment.branch,
-                    detail: "\(deployment.branch) · \(DeploymentPresentation.label(for: deployment.state))",
+                    detail: [deployment.branch + " · " + state, account].compactMap(\.self).joined(separator: " · "),
                     symbolName: DeploymentPresentation.symbolName(for: deployment.state),
                     tone: DeploymentPresentation.tone(for: deployment.state),
                     timeLabel: RelativeTime.label(since: deployment.createdAt, now: now),
@@ -264,14 +301,15 @@ final class PopoverViewModel {
             }
     }
 
-    private static func pullRequestRows(_ pullRequests: [PullRequest], now: Date) -> [PullRequestRow] {
+    private func pullRequestRows(_ pullRequests: [PullRequest]) -> [PullRequestRow] {
         pullRequests.map { pullRequest in
             let role: String? = switch pullRequest.role {
             case .authored: "seu"
             case .reviewRequested: "revisão pedida"
             case .organization: nil
             }
-            let parts = ["\(pullRequest.repository) #\(pullRequest.number)", role].compactMap(\.self)
+            let account = store.sharedAccountLabel(for: pullRequest.accountId, service: .github)
+            let parts = ["\(pullRequest.repository) #\(pullRequest.number)", role, account].compactMap(\.self)
             return PullRequestRow(
                 id: pullRequest.id,
                 title: pullRequest.title,

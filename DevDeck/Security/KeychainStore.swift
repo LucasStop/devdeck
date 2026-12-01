@@ -1,9 +1,17 @@
 import Foundation
 import Security
 
-enum KeychainAccount: String, CaseIterable, Sendable {
-    case github = "github_token"
-    case vercel = "vercel_token"
+/// Chave de uma entrada do Keychain. Cada conta usa `<serviço>.<uuid>`; as chaves antigas (uma por serviço)
+/// existem só para a migração de `AccountMigration`.
+struct KeychainAccount: Hashable, Sendable {
+    let rawValue: String
+
+    static func token(for account: Account) -> KeychainAccount {
+        KeychainAccount(rawValue: "\(account.service.rawValue).\(account.id.uuidString)")
+    }
+
+    static let legacyGitHub = KeychainAccount(rawValue: "github_token")
+    static let legacyVercel = KeychainAccount(rawValue: "vercel_token")
 }
 
 enum KeychainStoreError: Error, Equatable, Sendable {

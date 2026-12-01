@@ -18,7 +18,7 @@ extension SettingsView {
             }
         } header: {
             countHeader(
-                "Organizações (todos os PRs abertos)",
+                "Organizações de \(model.selectedAccount(for: .github)?.displayName ?? "")",
                 checked: model.checkedOrganizationCount,
                 total: model.organizations.count,
                 unit: "marcadas"

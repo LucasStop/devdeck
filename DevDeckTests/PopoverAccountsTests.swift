@@ -1,0 +1,98 @@
+@testable import DevDeck
+import Foundation
+import Testing
+
+/// Popover com várias contas (D07): rótulo no subtítulo e aviso por conta com erro.
+@MainActor
+@Suite("PopoverViewModel: várias contas")
+struct PopoverAccountsTests {
+    private static let now = Date(timeIntervalSince1970: 1_000)
+    private static let workKey = KeychainAccount.token(for: TestAccounts.workVercel)
+    private static let api = VercelProject(id: "prj_api", name: "api-pucpr")
+
+    private static let tokens: [KeychainAccount: String] = [.vercel: "vercel-test", workKey: "work-vercel"]
+
+    private static func makeModel(
+        vercel: FakeVercelClient,
+        accounts: [Account] = [TestAccounts.vercel, TestAccounts.workVercel]
+    ) async -> PopoverViewModel {
+        let settings = makeSettings(monitored: [project.id], accounts: accounts)
+        settings.setSelection(AccountSelection(projectIds: [api.id]), for: TestAccounts.workVercel.id)
+        let store = StatusStore(
+            keychain: FakeKeychainStore(tokens),
+            vercel: vercel,
+            github: FakeGitHubClient(),
+            settings: settings
+        )
+        await store.refresh()
+        return PopoverViewModel(store: store, opener: FakeURLOpener(), now: now)
+    }
+
+    private static func details(_ section: SourceSection<DeploymentRow>) -> [String: String] {
+        guard case let .rows(rows) = section else { return [:] }
+        return Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.detail) })
+    }
+
+    @Test("Com duas contas na Vercel, cada deploy mostra o rótulo da conta de origem")
+    func labelShownWithTwoAccounts() async throws {
+        let model = await Self.makeModel(vercel: FakeVercelClient(
+            projectsByToken: ["vercel-test": [project], "work-vercel": [Self.api]],
+            deploymentsByProject: [
+                project.id: [try makeDeployment(id: "d1", state: .ready, createdAt: 100)],
+                Self.api.id: [try makeDeployment(
+                    id: "d2", state: .ready, createdAt: 200, projectId: Self.api.id, projectName: Self.api.name
+                )]
+            ]
+        ))
+
+        let detail = Self.details(model.deploymentSection(matching: ""))
+
+        #expect(detail["d1"]?.hasSuffix("Pessoal") == true)
+        #expect(detail["d2"]?.hasSuffix("Trabalho") == true)
+    }
+
+    @Test("Com uma conta só, o subtítulo não mostra rótulo")
+    func noLabelWithOneAccount() async throws {
+        let model = await Self.makeModel(
+            vercel: FakeVercelClient(
+                projectsByToken: ["vercel-test": [project]],
+                deploymentsByProject: [project.id: [try makeDeployment(id: "d1", state: .ready, createdAt: 100)]]
+            ),
+            accounts: [TestAccounts.vercel]
+        )
+
+        let detail = Self.details(model.deploymentSection(matching: ""))
+
+        #expect(detail["d1"]?.contains("Pessoal") == false)
+    }
+
+    @Test("Erro de uma conta vira aviso com o rótulo dela e a lista das outras continua")
+    func oneAccountErrorIsAWarning() async throws {
+        let model = await Self.makeModel(vercel: FakeVercelClient(
+            projectsByToken: ["vercel-test": [project], "work-vercel": [Self.api]],
+            failingTokens: ["work-vercel"],
+            deploymentsByProject: [project.id: [try makeDeployment(id: "d1", state: .ready, createdAt: 100)]]
+        ))
+
+        let warnings = model.accountWarnings(for: .vercel)
+
+        #expect(warnings.count == 1)
+        #expect(warnings.first?.hasPrefix("Trabalho: ") == true)
+        #expect(Self.details(model.deploymentSection(matching: "")).keys.contains("d1"))
+    }
+
+    @Test("Se todas as contas falham, a seção mostra o erro e não há aviso duplicado")
+    func allAccountsFailedShowsSectionError() async {
+        let model = await Self.makeModel(vercel: FakeVercelClient(
+            projectsByToken: ["vercel-test": [project], "work-vercel": [Self.api]],
+            failingTokens: ["vercel-test", "work-vercel"]
+        ))
+
+        #expect(model.accountWarnings(for: .vercel).isEmpty)
+        if case .failed = model.deploymentSection(matching: "") {
+            // esperado: a seção carrega a mensagem de erro
+        } else {
+            Issue.record("a seção deveria mostrar o erro quando todas as contas falham")
+        }
+    }
+}

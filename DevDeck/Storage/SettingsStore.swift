@@ -14,13 +14,16 @@ final class SettingsStore {
     static let defaultRefreshIntervalSeconds = 60
 
     private enum Key {
-        static let monitoredProjectIds = "monitoredProjectIds"
-        static let monitoredRepositories = "monitoredRepositories"
-        static let monitoredOrganizations = "monitoredOrganizations"
-        static let vercelTeamId = "vercelTeamId"
+        static let accounts = "accounts"
+        static let accountSelections = "accountSelections"
         static let refreshIntervalSeconds = "refreshIntervalSeconds"
         static let notifyOnFailure = "notifyOnFailure"
         static let launchAtLogin = "launchAtLogin"
+        // Chaves da versão de conta única. Só a migração lê e apaga.
+        static let legacyMonitoredProjectIds = "monitoredProjectIds"
+        static let legacyMonitoredRepositories = "monitoredRepositories"
+        static let legacyMonitoredOrganizations = "monitoredOrganizations"
+        static let legacyVercelTeamId = "vercelTeamId"
     }
 
     private let preferences: any PreferencesStorage
@@ -34,28 +37,66 @@ final class SettingsStore {
         self.loginItem = loginItem
     }
 
-    /// Tudo desmarcado por padrão: fonte sem nada marcado não busca nada e não conta para o ícone.
-    var monitoredProjectIds: Set<String> {
-        get { Set(preferences.object(forKey: Key.monitoredProjectIds) as? [String] ?? []) }
-        set { preferences.set(newValue.sorted(), forKey: Key.monitoredProjectIds) }
+    /// Contas dos dois serviços, na ordem em que foram adicionadas. Vazio até a migração rodar.
+    var accounts: [Account] {
+        get { loadJSON([Account].self, key: Key.accounts) ?? [] }
+        set { saveJSON(newValue, key: Key.accounts) }
     }
 
-    /// Repositórios marcados por `owner/repo` (full_name).
-    var monitoredRepositories: Set<String> {
-        get { Set(preferences.object(forKey: Key.monitoredRepositories) as? [String] ?? []) }
-        set { preferences.set(newValue.sorted(), forKey: Key.monitoredRepositories) }
+    /// Lista de contas já foi gravada (mesmo vazia): a migração não roda de novo.
+    var hasStoredAccounts: Bool {
+        preferences.object(forKey: Key.accounts) != nil
     }
 
-    /// Organizações marcadas por login: todos os PRs abertos da org entram na fila, além dos repos marcados.
-    var monitoredOrganizations: Set<String> {
-        get { Set(preferences.object(forKey: Key.monitoredOrganizations) as? [String] ?? []) }
-        set { preferences.set(newValue.sorted(), forKey: Key.monitoredOrganizations) }
+    func accounts(for service: AccountService) -> [Account] {
+        accounts.filter { $0.service == service }
     }
 
-    /// Time da Vercel usado em projetos e deploys. nil = conta pessoal.
-    var vercelTeamId: String? {
-        get { preferences.object(forKey: Key.vercelTeamId) as? String }
-        set { preferences.set(newValue, forKey: Key.vercelTeamId) }
+    func account(id: UUID) -> Account? {
+        accounts.first { $0.id == id }
+    }
+
+    /// Seleção de uma conta. Conta sem seleção gravada = nada marcado.
+    func selection(for accountId: UUID) -> AccountSelection {
+        storedSelections[accountId.uuidString] ?? AccountSelection()
+    }
+
+    func setSelection(_ selection: AccountSelection, for accountId: UUID) {
+        var all = storedSelections
+        all[accountId.uuidString] = selection
+        saveJSON(all, key: Key.accountSelections)
+    }
+
+    func removeSelection(for accountId: UUID) {
+        var all = storedSelections
+        all.removeValue(forKey: accountId.uuidString)
+        saveJSON(all, key: Key.accountSelections)
+    }
+
+    /// Seleção da versão de conta única (chaves antigas). nil se nenhuma chave antiga existe.
+    var legacySelection: AccountSelection? {
+        let projects = preferences.object(forKey: Key.legacyMonitoredProjectIds) as? [String]
+        let repositories = preferences.object(forKey: Key.legacyMonitoredRepositories) as? [String]
+        let organizations = preferences.object(forKey: Key.legacyMonitoredOrganizations) as? [String]
+        let teamId = preferences.object(forKey: Key.legacyVercelTeamId) as? String
+        guard projects != nil || repositories != nil || organizations != nil || teamId != nil else { return nil }
+        return AccountSelection(
+            teamId: teamId,
+            projectIds: Set(projects ?? []),
+            repositories: Set(repositories ?? []),
+            organizations: Set(organizations ?? [])
+        )
+    }
+
+    func clearLegacySelection() {
+        for key in [
+            Key.legacyMonitoredProjectIds,
+            Key.legacyMonitoredRepositories,
+            Key.legacyMonitoredOrganizations,
+            Key.legacyVercelTeamId
+        ] {
+            preferences.set(nil, forKey: key)
+        }
     }
 
     var refreshIntervalSeconds: Int {
@@ -78,5 +119,18 @@ final class SettingsStore {
     func setLaunchAtLogin(_ enabled: Bool) throws {
         try loginItem.setEnabled(enabled)
         preferences.set(enabled, forKey: Key.launchAtLogin)
+    }
+
+    private var storedSelections: [String: AccountSelection] {
+        loadJSON([String: AccountSelection].self, key: Key.accountSelections) ?? [:]
+    }
+
+    private func loadJSON<T: Decodable>(_ type: T.Type, key: String) -> T? {
+        guard let data = preferences.object(forKey: key) as? Data else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+
+    private func saveJSON<T: Encodable>(_ value: T, key: String) {
+        preferences.set(try? JSONEncoder().encode(value), forKey: key)
     }
 }

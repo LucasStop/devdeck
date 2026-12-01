@@ -28,4 +28,6 @@ struct PullRequest: Codable, Equatable, Hashable, Identifiable, Sendable {
     let role: PullRequestRole
     let updatedAt: Date
     let url: URL
+    /// Conta que trouxe o PR. Define o token da linha expandida (checks) e o rótulo no subtítulo.
+    var accountId: UUID?
 }

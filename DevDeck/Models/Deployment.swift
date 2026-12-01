@@ -39,4 +39,6 @@ struct Deployment: Codable, Equatable, Hashable, Identifiable, Sendable {
     var buildingAt: Date?
     /// Fim do build com sucesso ou falha (`ready` da Vercel).
     var readyAt: Date?
+    /// Conta que trouxe o deploy. Define o token da linha expandida (build log) e o rótulo no subtítulo.
+    var accountId: UUID?
 }

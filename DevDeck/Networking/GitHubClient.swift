@@ -8,6 +8,8 @@ protocol GitHubClientProtocol: Sendable {
     /// `repository` é `owner/repo`. Só para a linha expandida.
     func fetchHeadSha(repository: String, number: Int, token: String) async throws -> String
     func fetchCheckRuns(repository: String, sha: String, token: String) async throws -> [CheckRun]
+    /// Login da conta do token (`GET /user`). Usado para validar o token e mostrar o nome da conta.
+    func fetchLogin(token: String) async throws -> String
 }
 
 struct GitHubClient: GitHubClientProtocol, Sendable {
@@ -100,6 +102,15 @@ struct GitHubClient: GitHubClientProtocol, Sendable {
                 completedAt: item.completedAt
             )
         }
+    }
+
+    func fetchLogin(token: String) async throws -> String {
+        let request = try makeRequest(path: "/user", queryItems: [], token: token)
+        let user: GitHubUserDTO = try await apiClient.send(request)
+        guard !user.login.isEmpty else {
+            throw APIError.decodingFailed("GitHub user missing login")
+        }
+        return user.login
     }
 
     /// Conclusões que não passam viram `.failed`; as que não contam como falha viram `.neutral`/`.skipped`.
