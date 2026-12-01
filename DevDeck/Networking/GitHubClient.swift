@@ -2,9 +2,14 @@ import Foundation
 
 protocol GitHubClientProtocol: Sendable {
     func fetchPullRequests(token: String) async throws -> [PullRequest]
+    func fetchRepositories(token: String) async throws -> [GitHubRepository]
 }
 
 struct GitHubClient: GitHubClientProtocol, Sendable {
+    /// Até 500 repositórios (5 páginas de 100). Acima disso a lista de Ajustes fica incompleta, aceito no MVP.
+    static let repositoryPageSize = 100
+    static let maxRepositoryPages = 5
+
     private let apiClient: APIClient
     private let baseURLString: String
 
@@ -35,12 +40,39 @@ struct GitHubClient: GitHubClientProtocol, Sendable {
             .sorted { $0.updatedAt > $1.updatedAt }
     }
 
+    func fetchRepositories(token: String) async throws -> [GitHubRepository] {
+        var repositories: [GitHubRepository] = []
+        for page in 1...Self.maxRepositoryPages {
+            let request = try makeRequest(
+                path: "/user/repos",
+                queryItems: [
+                    URLQueryItem(name: "per_page", value: String(Self.repositoryPageSize)),
+                    URLQueryItem(name: "page", value: String(page))
+                ],
+                token: token
+            )
+            let items: [RepositoryDTO] = try await apiClient.send(request)
+            repositories += items.map { GitHubRepository(id: $0.id, fullName: $0.fullName) }
+            if items.count < Self.repositoryPageSize { break }
+        }
+        return repositories
+    }
+
     private func searchPullRequests(
         query: String,
         role: PullRequestRole,
         token: String
     ) async throws -> [PullRequest] {
-        let request = try makeSearchRequest(query: query, token: token)
+        let request = try makeRequest(
+            path: "/search/issues",
+            queryItems: [
+                URLQueryItem(name: "q", value: query),
+                URLQueryItem(name: "sort", value: "updated"),
+                URLQueryItem(name: "order", value: "desc"),
+                URLQueryItem(name: "per_page", value: "100")
+            ],
+            token: token
+        )
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
 
@@ -50,17 +82,12 @@ struct GitHubClient: GitHubClientProtocol, Sendable {
         }
     }
 
-    private func makeSearchRequest(query: String, token: String) throws -> URLRequest {
+    private func makeRequest(path: String, queryItems: [URLQueryItem], token: String) throws -> URLRequest {
         guard var components = URLComponents(string: baseURLString) else {
             throw APIError.invalidURL
         }
-        components.path = "/search/issues"
-        components.queryItems = [
-            URLQueryItem(name: "q", value: query),
-            URLQueryItem(name: "sort", value: "updated"),
-            URLQueryItem(name: "order", value: "desc"),
-            URLQueryItem(name: "per_page", value: "100")
-        ]
+        components.path = path
+        components.queryItems = queryItems
         guard let url = components.url else {
             throw APIError.invalidURL
         }
@@ -135,4 +162,14 @@ private struct SearchIssueItemDTO: Decodable, Sendable {
 
 private struct GitHubUserDTO: Decodable, Sendable {
     let login: String
+}
+
+private struct RepositoryDTO: Decodable, Sendable {
+    let id: Int
+    let fullName: String
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case fullName = "full_name"
+    }
 }

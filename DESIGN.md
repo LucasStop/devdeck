@@ -94,11 +94,12 @@ Todo componente documenta: anatomia, variantes, tamanhos, estados e comportament
 |---|---|---|---|---|---|
 | Botão | primary, secondary, ghost, destructive | sm, md, lg | todos | <PREENCHER: caminho> | componente + visual |
 | Campo de texto | padrão, com ícone, com ajuda | md | padrão, foco, erro, desabilitado | | componente + a11y |
-| Seleção (select, checkbox, radio, switch) | | | | | |
+| Seleção (select, checkbox, radio, switch) | checkbox (lista de Ajustes), picker de time (Ajustes), segmented (abas do popover) | | padrão, foco, desabilitado, vazio ("nada marcado"), carregando, erro | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + a11y |
+| Campo de busca | com ícone de lupa, texto de apoio por aba | md | padrão, foco, sem resultado | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + a11y |
 | Link | | | | | |
 | Cartão / painel | | | | | |
-| Tabela / lista | | | vazio, carregando, erro | | |
-| Navegação (barra, abas, breadcrumb) | | | ativo, colapsado | | |
+| Tabela / lista | lista rolável de altura fixa (popover e checkboxes de Ajustes) | | vazio, carregando, erro, sem resultado, nada marcado | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E/a11y |
+| Navegação (barra, abas, breadcrumb) | abas do popover (Vercel N / GitHub N) e abas de Ajustes (Geral, GitHub, Vercel) | | ativo | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E |
 | Modal / diálogo / popover | | | | | |
 | Toast / alerta / banner | | | | | |
 | Avatar / selo / tag | | | | | |

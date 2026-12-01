@@ -9,18 +9,19 @@ struct DevDeckApp: App {
     init() {
         let keychain = SystemKeychainStore()
         let vercel = VercelClient()
+        let github = GitHubClient()
         let settings = SettingsStore(preferences: UserDefaults.standard)
         let store = StatusStore(
             keychain: keychain,
             vercel: vercel,
-            github: GitHubClient(),
+            github: github,
             settings: settings
         )
         let scheduler = PollingScheduler(interval: settings.refreshInterval) { await store.refresh() }
         _store = State(initialValue: store)
         self.scheduler = scheduler
         // Salvar reinicia o ciclo: o refresh roda agora e o novo intervalo passa a valer.
-        settingsModel = SettingsViewModel(keychain: keychain, settings: settings, vercel: vercel) {
+        settingsModel = SettingsViewModel(keychain: keychain, settings: settings, vercel: vercel, github: github) {
             scheduler.setInterval(settings.refreshInterval)
         }
     }

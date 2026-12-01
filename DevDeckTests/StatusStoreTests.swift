@@ -7,7 +7,7 @@ private func makeStore(
     tokens: [KeychainAccount: String],
     vercel: FakeVercelClient = FakeVercelClient(),
     github: FakeGitHubClient = FakeGitHubClient(),
-    settings: SettingsStore = makeSettings()
+    settings: SettingsStore = makeSettings(monitored: [project.id], repositories: ["acme/devdeck"])
 ) -> StatusStore {
     StatusStore(keychain: FakeKeychainStore(tokens), vercel: vercel, github: github, settings: settings)
 }
@@ -154,5 +154,84 @@ struct StatusStoreTests {
         await store.refresh()
 
         #expect(store.status == .noData)
+    }
+
+    @Test("Nada marcado não busca deploys e a fonte não fica com erro")
+    @MainActor
+    func nothingMarkedSkipsVercel() async throws {
+        let deployments = [try makeDeployment(id: "d1", state: .error, createdAt: 100)]
+        let store = makeStore(
+            tokens: Self.bothTokens,
+            vercel: FakeVercelClient(projects: [project], deploymentsByProject: [project.id: deployments]),
+            settings: makeSettings()
+        )
+
+        await store.refresh()
+
+        #expect(store.deployments.isEmpty)
+        #expect(store.deploymentsOutcome.isFailed == false)
+        #expect(store.status != .failed)
+    }
+
+    @Test("Ícone ignora projeto desmarcado: falha fora da seleção não deixa vermelho")
+    @MainActor
+    func unmarkedProjectFailureIsIgnored() async throws {
+        let api = VercelProject(id: "prj_api", name: "api-pucpr")
+        let store = makeStore(
+            tokens: Self.bothTokens,
+            vercel: FakeVercelClient(
+                projects: [project, api],
+                deploymentsByProject: [
+                    project.id: [try makeDeployment(id: "d1", state: .ready, createdAt: 100)],
+                    api.id: [try makeDeployment(
+                        id: "d2",
+                        state: .error,
+                        createdAt: 100,
+                        projectId: api.id,
+                        projectName: api.name
+                    )]
+                ]
+            ),
+            settings: makeSettings(monitored: [project.id])
+        )
+
+        await store.refresh()
+
+        #expect(store.status == .ok)
+        #expect(store.deployments.map(\.id) == ["d1"])
+    }
+
+    @Test("PRs ficam só dos repositórios marcados")
+    @MainActor
+    func pullRequestsFilteredByMarkedRepositories() async throws {
+        let store = makeStore(
+            tokens: Self.bothTokens,
+            github: FakeGitHubClient(pullRequests: [
+                try makePullRequest(id: 1, number: 1, repository: "acme/devdeck", role: .authored),
+                try makePullRequest(id: 2, number: 2, repository: "acme/outro", role: .reviewRequested)
+            ]),
+            settings: makeSettings(repositories: ["acme/devdeck"])
+        )
+
+        await store.refresh()
+
+        #expect(store.pullRequests.map(\.id) == [1])
+    }
+
+    @Test("Nenhum repositório marcado deixa a fila vazia e não vira erro")
+    @MainActor
+    func noMarkedRepositoriesLeavesQueueEmpty() async throws {
+        let store = makeStore(
+            tokens: Self.bothTokens,
+            github: FakeGitHubClient(pullRequests: [
+                try makePullRequest(id: 1, number: 1, repository: "acme/devdeck", role: .authored)
+            ]),
+            settings: makeSettings(monitored: [project.id])
+        )
+
+        await store.refresh()
+
+        #expect(store.pullRequests.isEmpty)
+        #expect(store.pullRequestsOutcome.isFailed == false)
     }
 }

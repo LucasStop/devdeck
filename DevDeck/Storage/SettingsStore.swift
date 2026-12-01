@@ -15,6 +15,8 @@ final class SettingsStore {
 
     private enum Key {
         static let monitoredProjectIds = "monitoredProjectIds"
+        static let monitoredRepositories = "monitoredRepositories"
+        static let vercelTeamId = "vercelTeamId"
         static let refreshIntervalSeconds = "refreshIntervalSeconds"
         static let notifyOnFailure = "notifyOnFailure"
         static let launchAtLogin = "launchAtLogin"
@@ -31,10 +33,22 @@ final class SettingsStore {
         self.loginItem = loginItem
     }
 
-    /// Lista vazia significa "todos os projetos".
+    /// Tudo desmarcado por padrão: fonte sem nada marcado não busca nada e não conta para o ícone.
     var monitoredProjectIds: Set<String> {
         get { Set(preferences.object(forKey: Key.monitoredProjectIds) as? [String] ?? []) }
         set { preferences.set(newValue.sorted(), forKey: Key.monitoredProjectIds) }
+    }
+
+    /// Repositórios marcados por `owner/repo` (full_name).
+    var monitoredRepositories: Set<String> {
+        get { Set(preferences.object(forKey: Key.monitoredRepositories) as? [String] ?? []) }
+        set { preferences.set(newValue.sorted(), forKey: Key.monitoredRepositories) }
+    }
+
+    /// Time da Vercel usado em projetos e deploys. nil = conta pessoal.
+    var vercelTeamId: String? {
+        get { preferences.object(forKey: Key.vercelTeamId) as? String }
+        set { preferences.set(newValue, forKey: Key.vercelTeamId) }
     }
 
     var refreshIntervalSeconds: Int {

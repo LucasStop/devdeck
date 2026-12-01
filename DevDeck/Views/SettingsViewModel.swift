@@ -2,6 +2,7 @@ import Foundation
 import Observation
 
 /// Ajustes (D04). Edita rascunhos e só grava no `Save`. Tokens vão para o Keychain e nunca voltam para a tela.
+/// Tudo começa desmarcado: fonte sem nada marcado não aparece no popover.
 @MainActor
 @Observable
 final class SettingsViewModel {
@@ -13,64 +14,93 @@ final class SettingsViewModel {
     var intervalSeconds = SettingsStore.defaultRefreshIntervalSeconds
     var launchAtLogin = false
     var notifyOnFailure = true
+    /// nil = conta pessoal.
+    var teamDraft: String?
+    var projectSearch = ""
+    var repositorySearch = ""
 
-    private(set) var monitoredDraft: Set<String> = []
+    private(set) var monitoredProjectDraft: Set<String> = []
+    private(set) var monitoredRepositoryDraft: Set<String> = []
+    private(set) var teams: [VercelTeam] = []
+    private(set) var teamsMessage: String?
     private(set) var projects: [VercelProject] = []
     private(set) var projectsMessage: String?
     private(set) var isLoadingProjects = false
+    private(set) var repositories: [GitHubRepository] = []
+    private(set) var repositoriesMessage: String?
+    private(set) var isLoadingRepositories = false
     private(set) var savedTokens: Set<KeychainAccount> = []
     private(set) var errorMessage: String?
 
     private let keychain: any KeychainStore
     private let settings: SettingsStore
     private let vercel: any VercelClientProtocol
+    private let github: any GitHubClientProtocol
     private let onSaved: @MainActor () -> Void
 
     init(
         keychain: any KeychainStore,
         settings: SettingsStore,
         vercel: any VercelClientProtocol,
+        github: any GitHubClientProtocol,
         onSaved: @escaping @MainActor () -> Void
     ) {
         self.keychain = keychain
         self.settings = settings
         self.vercel = vercel
+        self.github = github
         self.onSaved = onSaved
         resetDrafts()
         refreshSavedTokens()
     }
 
-    /// Ao abrir a tela: descarta rascunhos não salvos e carrega a lista de projetos da Vercel.
+    /// Ao abrir a tela: descarta rascunhos não salvos e carrega times, projetos e repositórios.
     func reload() async {
         resetDrafts()
         refreshSavedTokens()
+        await loadTeams()
         await loadProjects()
+        await loadRepositories()
     }
 
-    func isMonitored(_ id: String) -> Bool {
-        monitoredDraft.isEmpty || monitoredDraft.contains(id)
+    func isProjectMonitored(_ id: String) -> Bool {
+        monitoredProjectDraft.contains(id)
     }
 
-    /// Quantos projetos estão marcados agora. Com um só, ele não pode ser desmarcado.
-    var checkedCount: Int {
-        projects.filter { isMonitored($0.id) }.count
+    func isRepositoryMonitored(_ fullName: String) -> Bool {
+        monitoredRepositoryDraft.contains(fullName)
     }
 
-    /// Lista vazia = todos. Marcar tudo volta para a lista vazia, para projetos novos entrarem sozinhos.
     func toggleProject(_ id: String) {
-        var selection = monitoredDraft.isEmpty ? Set(projects.map(\.id)) : monitoredDraft
-        if selection.contains(id) {
-            guard selection.count > 1 else { return }
-            selection.remove(id)
-        } else {
-            selection.insert(id)
-        }
-        monitoredDraft = selection == Set(projects.map(\.id)) ? [] : selection
+        monitoredProjectDraft = Self.toggled(monitoredProjectDraft, id)
+    }
+
+    func toggleRepository(_ fullName: String) {
+        monitoredRepositoryDraft = Self.toggled(monitoredRepositoryDraft, fullName)
+    }
+
+    /// "N de M marcados": conta só o que está carregado na lista.
+    var checkedProjectCount: Int {
+        projects.filter { isProjectMonitored($0.id) }.count
+    }
+
+    var checkedRepositoryCount: Int {
+        repositories.filter { isRepositoryMonitored($0.fullName) }.count
+    }
+
+    /// Filtro da busca de Ajustes: case-insensitive, sobre o nome do projeto ou do repositório.
+    var filteredProjects: [VercelProject] {
+        Self.filter(projects, query: projectSearch, name: \.name)
+    }
+
+    var filteredRepositories: [GitHubRepository] {
+        Self.filter(repositories, query: repositorySearch, name: \.fullName)
     }
 
     func save() async {
         errorMessage = nil
         let vercelChanged = !vercelDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let githubChanged = !githubDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         do {
             for (account, draft) in [(KeychainAccount.vercel, vercelDraft), (.github, githubDraft)]
             where !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -84,10 +114,10 @@ final class SettingsViewModel {
         vercelDraft = ""
         githubDraft = ""
         refreshSavedTokens()
-        if vercelChanged { await loadProjects() }
 
-        settings.monitoredProjectIds = normalized(monitoredDraft)
-        monitoredDraft = settings.monitoredProjectIds
+        settings.vercelTeamId = teamDraft
+        settings.monitoredProjectIds = monitoredProjectDraft
+        settings.monitoredRepositories = monitoredRepositoryDraft
         settings.refreshIntervalSeconds = intervalSeconds
         settings.notifyOnFailure = notifyOnFailure
         if launchAtLogin != settings.launchAtLogin {
@@ -98,10 +128,19 @@ final class SettingsViewModel {
                 launchAtLogin = settings.launchAtLogin
             }
         }
+
+        if vercelChanged {
+            await loadTeams()
+            await loadProjects()
+        }
+        if githubChanged {
+            await loadRepositories()
+        }
         onSaved()
     }
 
-    private func loadProjects() async {
+    /// Chamado ao trocar o time no seletor: recarrega a lista de projetos do time escolhido no rascunho.
+    func loadProjects() async {
         projectsMessage = nil
         guard let token = try? keychain.read(for: .vercel) else {
             projects = []
@@ -111,10 +150,45 @@ final class SettingsViewModel {
         isLoadingProjects = true
         defer { isLoadingProjects = false }
         do {
-            projects = try await vercel.fetchProjects(token: token)
+            projects = try await vercel.fetchProjects(token: token, teamId: teamDraft)
         } catch {
             projects = []
             projectsMessage = SourceFailureMessage.text(resource: "os projetos", tokenOwner: "da Vercel", error: error)
+        }
+    }
+
+    private func loadTeams() async {
+        teamsMessage = nil
+        guard let token = try? keychain.read(for: .vercel) else {
+            teams = []
+            return
+        }
+        do {
+            teams = try await vercel.fetchTeams(token: token)
+        } catch {
+            teams = []
+            teamsMessage = SourceFailureMessage.text(resource: "os times", tokenOwner: "da Vercel", error: error)
+        }
+    }
+
+    private func loadRepositories() async {
+        repositoriesMessage = nil
+        guard let token = try? keychain.read(for: .github) else {
+            repositories = []
+            repositoriesMessage = "Salve o token do GitHub para escolher os repositórios."
+            return
+        }
+        isLoadingRepositories = true
+        defer { isLoadingRepositories = false }
+        do {
+            repositories = try await github.fetchRepositories(token: token)
+        } catch {
+            repositories = []
+            repositoriesMessage = SourceFailureMessage.text(
+                resource: "os repositórios",
+                tokenOwner: "do GitHub",
+                error: error
+            )
         }
     }
 
@@ -124,7 +198,11 @@ final class SettingsViewModel {
         intervalSeconds = settings.refreshIntervalSeconds
         launchAtLogin = settings.launchAtLogin
         notifyOnFailure = settings.notifyOnFailure
-        monitoredDraft = settings.monitoredProjectIds
+        teamDraft = settings.vercelTeamId
+        monitoredProjectDraft = settings.monitoredProjectIds
+        monitoredRepositoryDraft = settings.monitoredRepositories
+        projectSearch = ""
+        repositorySearch = ""
         errorMessage = nil
     }
 
@@ -132,7 +210,19 @@ final class SettingsViewModel {
         savedTokens = Set(KeychainAccount.allCases.filter { (try? keychain.read(for: $0)) != nil })
     }
 
-    private func normalized(_ selection: Set<String>) -> Set<String> {
-        selection == Set(projects.map(\.id)) ? [] : selection
+    private static func toggled(_ selection: Set<String>, _ id: String) -> Set<String> {
+        var updated = selection
+        if updated.contains(id) {
+            updated.remove(id)
+        } else {
+            updated.insert(id)
+        }
+        return updated
+    }
+
+    private static func filter<Item>(_ items: [Item], query: String, name: KeyPath<Item, String>) -> [Item] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return items }
+        return items.filter { $0[keyPath: name].localizedCaseInsensitiveContains(term) }
     }
 }
