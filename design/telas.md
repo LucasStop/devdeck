@@ -21,3 +21,5 @@ Status: rascunho, em revisão, aprovada, implementada.
 | Deploy falha | D05, D02 | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada |
 
 Notas: Ajustes ganhou o toggle "Notificar quando um deploy falhar" (aprovado junto). Estado nunca só por cor: glifo e texto acompanham.
+
+Ícone da menu bar (aprovado em 2026-12-01, D01 a D03): a bolinha colorida com "DD" virou um glifo por estado, `checkmark.circle.fill` verde, `exclamationmark.triangle.fill` vermelho e `questionmark.circle` cinza (template, acompanha a menu bar). Verde e vermelho usam imagem não-template porque a label do `MenuBarExtra` é desenhada como template e perderia a cor.
