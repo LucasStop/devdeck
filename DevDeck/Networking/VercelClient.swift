@@ -1,0 +1,155 @@
+import Foundation
+
+protocol VercelClientProtocol: Sendable {
+    func fetchProjects(token: String) async throws -> [VercelProject]
+    func fetchDeployments(projectId: String, token: String, limit: Int) async throws -> [Deployment]
+}
+
+struct VercelClient: VercelClientProtocol, Sendable {
+    private let apiClient: APIClient
+    private let baseURLString: String
+
+    init(
+        apiClient: APIClient = APIClient(),
+        baseURLString: String = "https://api.vercel.com"
+    ) {
+        self.apiClient = apiClient
+        self.baseURLString = baseURLString
+    }
+
+    func fetchProjects(token: String) async throws -> [VercelProject] {
+        let queryItems = [URLQueryItem(name: "limit", value: "100")]
+        let request = try makeRequest(path: "/v9/projects", queryItems: queryItems, token: token)
+        let response: ProjectsResponse = try await apiClient.send(request)
+
+        return try response.projects.map { item in
+            guard !item.id.isEmpty, !item.name.isEmpty else {
+                throw APIError.decodingFailed("Vercel project missing id or name")
+            }
+            return VercelProject(id: item.id, name: item.name)
+        }
+    }
+
+    func fetchDeployments(
+        projectId: String,
+        token: String,
+        limit: Int = 10
+    ) async throws -> [Deployment] {
+        let queryItems = [
+            URLQueryItem(name: "projectId", value: projectId),
+            URLQueryItem(name: "limit", value: String(limit))
+        ]
+        let request = try makeRequest(path: "/v6/deployments", queryItems: queryItems, token: token)
+        let response: DeploymentsResponse = try await apiClient.send(request)
+
+        return try response.deployments.map { item in
+            try mapDeployment(item, projectId: projectId)
+        }
+    }
+
+    private func makeRequest(
+        path: String,
+        queryItems: [URLQueryItem],
+        token: String
+    ) throws -> URLRequest {
+        guard var components = URLComponents(string: baseURLString) else {
+            throw APIError.invalidURL
+        }
+        components.path = path
+        if !queryItems.isEmpty {
+            components.queryItems = queryItems
+        }
+        guard let url = components.url else {
+            throw APIError.invalidURL
+        }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    private func mapDeployment(_ item: DeploymentDTO, projectId: String) throws -> Deployment {
+        guard !item.uid.isEmpty, !item.name.isEmpty else {
+            throw APIError.decodingFailed("Vercel deployment missing uid or name")
+        }
+
+        let state = item.readyState ?? item.state ?? .unknown
+        let branch = item.meta?.branch ?? "—"
+        let createdAt = Date(timeIntervalSince1970: Double(item.created) / 1_000.0)
+        let url = try resolveURL(inspectorUrl: item.inspectorUrl, deploymentUrl: item.url)
+
+        return Deployment(
+            id: item.uid,
+            projectId: projectId,
+            projectName: item.name,
+            state: state,
+            branch: branch,
+            createdAt: createdAt,
+            url: url
+        )
+    }
+
+    private func resolveURL(inspectorUrl: String?, deploymentUrl: String?) throws -> URL {
+        if let inspectorUrl, !inspectorUrl.isEmpty, let url = validatedHTTPSURL(from: inspectorUrl) {
+            return url
+        }
+        if let deploymentUrl, !deploymentUrl.isEmpty {
+            let normalized = deploymentUrl.contains("://")
+                ? deploymentUrl
+                : "https://\(deploymentUrl)"
+            if let url = validatedHTTPSURL(from: normalized) {
+                return url
+            }
+        }
+        throw APIError.decodingFailed("Vercel deployment missing valid HTTPS URL")
+    }
+
+    private func validatedHTTPSURL(from raw: String) -> URL? {
+        guard let url = URL(string: raw),
+              url.scheme?.lowercased() == "https",
+              let host = url.host,
+              !host.isEmpty else {
+            return nil
+        }
+        return url
+    }
+}
+
+private struct ProjectsResponse: Decodable, Sendable {
+    let projects: [ProjectDTO]
+}
+
+private struct ProjectDTO: Decodable, Sendable {
+    let id: String
+    let name: String
+}
+
+private struct DeploymentsResponse: Decodable, Sendable {
+    let deployments: [DeploymentDTO]
+}
+
+private struct DeploymentDTO: Decodable, Sendable {
+    let uid: String
+    let name: String
+    let state: DeploymentState?
+    let readyState: DeploymentState?
+    let created: Int64
+    let url: String?
+    let inspectorUrl: String?
+    let target: String?
+    let meta: DeploymentMetaDTO?
+}
+
+private struct DeploymentMetaDTO: Decodable, Sendable {
+    let githubCommitRef: String?
+    let gitlabCommitRef: String?
+    let bitbucketCommitRef: String?
+
+    var branch: String? {
+        [githubCommitRef, gitlabCommitRef, bitbucketCommitRef]
+            .compactMap { $0 }
+            .first { !$0.isEmpty }
+    }
+}

@@ -1,0 +1,36 @@
+{
+  "deployments": [
+    {
+      "uid": "dpl_001",
+      "name": "acme-web",
+      "state": "READY",
+      "readyState": "READY",
+      "created": 1764600000000,
+      "url": "acme-web-abc123.vercel.app",
+      "inspectorUrl": "https://vercel.com/acme/acme-web/abc123",
+      "target": "production",
+      "meta": {
+        "githubCommitRef": "main"
+      }
+    },
+    {
+      "uid": "dpl_002",
+      "name": "acme-web",
+      "state": "ERROR",
+      "created": 1764596400000,
+      "url": "acme-web-def456.vercel.app",
+      "target": "preview",
+      "meta": {
+        "githubCommitRef": "feat/checkout"
+      }
+    },
+    {
+      "uid": "dpl_003",
+      "name": "acme-web",
+      "readyState": "BUILDING",
+      "created": 1764592800000,
+      "url": "https://acme-web-ghi789.vercel.app",
+      "target": "preview"
+    }
+  ]
+}

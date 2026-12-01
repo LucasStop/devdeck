@@ -1,0 +1,12 @@
+{
+  "projects": [
+    {
+      "id": "prj_web_001",
+      "name": "acme-web"
+    },
+    {
+      "id": "prj_docs_002",
+      "name": "acme-docs"
+    }
+  ]
+}
