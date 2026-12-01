@@ -4,6 +4,7 @@ protocol VercelClientProtocol: Sendable {
     func fetchTeams(token: String) async throws -> [VercelTeam]
     func fetchProjects(token: String, teamId: String?) async throws -> [VercelProject]
     func fetchDeployments(projectId: String, token: String, teamId: String?, limit: Int) async throws -> [Deployment]
+    func fetchBuildEvents(deploymentId: String, token: String, teamId: String?) async throws -> [BuildLogEvent]
 }
 
 struct VercelClient: VercelClientProtocol, Sendable {
@@ -65,6 +66,23 @@ struct VercelClient: VercelClientProtocol, Sendable {
         }
     }
 
+    /// Log de build do deployment. Limite fixo: as etapas finas só precisam dos marcadores, não do log inteiro.
+    func fetchBuildEvents(deploymentId: String, token: String, teamId: String?) async throws -> [BuildLogEvent] {
+        let queryItems = [
+            URLQueryItem(name: "builds", value: "1"),
+            URLQueryItem(name: "limit", value: "200")
+        ] + teamQueryItems(teamId)
+        let request = try makeRequest(
+            path: "/v3/deployments/\(deploymentId)/events",
+            queryItems: queryItems,
+            token: token
+        )
+        let response: [BuildEventDTO] = try await apiClient.send(request)
+        return response.map { event in
+            BuildLogEvent(createdAt: Date(timeIntervalSince1970: Double(event.created) / 1_000.0), text: event.text)
+        }
+    }
+
     private func teamQueryItems(_ teamId: String?) -> [URLQueryItem] {
         guard let teamId, !teamId.isEmpty else { return [] }
         return [URLQueryItem(name: "teamId", value: teamId)]
@@ -110,7 +128,9 @@ struct VercelClient: VercelClientProtocol, Sendable {
             state: state,
             branch: branch,
             createdAt: createdAt,
-            url: url
+            url: url,
+            buildingAt: item.buildingAt.map { Date(timeIntervalSince1970: Double($0) / 1_000.0) },
+            readyAt: item.ready.map { Date(timeIntervalSince1970: Double($0) / 1_000.0) }
         )
     }
 
@@ -168,10 +188,23 @@ private struct DeploymentDTO: Decodable, Sendable {
     let state: DeploymentState?
     let readyState: DeploymentState?
     let created: Int64
+    let buildingAt: Int64?
+    let ready: Int64?
     let url: String?
     let inspectorUrl: String?
     let target: String?
     let meta: DeploymentMetaDTO?
+}
+
+private struct BuildEventDTO: Decodable, Sendable {
+    let created: Int64
+    let payload: BuildEventPayloadDTO?
+
+    var text: String { payload?.text ?? "" }
+}
+
+private struct BuildEventPayloadDTO: Decodable, Sendable {
+    let text: String?
 }
 
 private struct DeploymentMetaDTO: Decodable, Sendable {

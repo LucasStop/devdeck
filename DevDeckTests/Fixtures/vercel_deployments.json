@@ -11,7 +11,9 @@
       "target": "production",
       "meta": {
         "githubCommitRef": "main"
-      }
+      },
+      "buildingAt": 1764600010000,
+      "ready": 1764600100000
     },
     {
       "uid": "dpl_002",

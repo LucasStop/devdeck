@@ -191,6 +191,48 @@ final class PopoverViewModel {
         opener.open(url)
     }
 
+    func isExpanded(_ key: LineKey) -> Bool {
+        store.expansion.expanded == key
+    }
+
+    func toggleExpanded(_ key: LineKey) async {
+        await store.toggleExpanded(key)
+    }
+
+    /// Área expandida de uma linha. nil se a linha saiu do snapshot.
+    func lineDetail(for key: LineKey) -> LineDetail? {
+        switch key {
+        case let .deployment(id): deploymentDetail(id: id)
+        case .pullRequest: pullRequestDetail()
+        }
+    }
+
+    /// Linha do tempo do deploy expandido. nil se o deploy saiu do snapshot.
+    func deploymentDetail(id: String) -> LineDetail? {
+        guard let deployment = store.deployments.first(where: { $0.id == id }) else { return nil }
+        return DeploymentTimeline.make(
+            deployment: deployment,
+            fineStages: store.expansion.buildStages,
+            averageDuration: DeploymentTimeline.averageReadyDuration(
+                projectId: deployment.projectId,
+                in: store.deployments
+            ),
+            now: now
+        )
+    }
+
+    /// Checks do PR expandido. Carregando e falha viram texto; sem detalhe de erro (DESIGN.md, estado de erro).
+    func pullRequestDetail() -> LineDetail {
+        switch store.expansion.checks {
+        case nil:
+            LineDetail(headline: "Carregando checks…", steps: [])
+        case .notConfigured?, .failed?:
+            LineDetail(headline: "Não deu para buscar os checks.", steps: [])
+        case let .loaded(runs)?:
+            ChecksSummary.make(runs: runs, now: now)
+        }
+    }
+
     /// Busca case-insensitive nos campos da linha. Consulta vazia devolve tudo.
     private static func section<Row: Equatable & Sendable>(
         _ rows: [Row],

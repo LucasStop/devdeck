@@ -35,4 +35,8 @@ struct Deployment: Codable, Equatable, Hashable, Identifiable, Sendable {
     let branch: String
     let createdAt: Date
     let url: URL
+    /// Início do build (`buildingAt` da Vercel). nil enquanto está na fila ou se a API não informar.
+    var buildingAt: Date?
+    /// Fim do build com sucesso ou falha (`ready` da Vercel).
+    var readyAt: Date?
 }
