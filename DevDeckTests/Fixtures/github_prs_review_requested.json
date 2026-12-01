@@ -1,0 +1,17 @@
+{
+  "total_count": 1,
+  "incomplete_results": false,
+  "items": [
+    {
+      "id": 2001,
+      "number": 5,
+      "title": "chore(ci): enable strict swiftlint",
+      "html_url": "https://github.com/acme/infra/pull/5",
+      "repository_url": "https://api.github.com/repos/acme/infra",
+      "updated_at": "2026-12-01T15:00:00Z",
+      "user": {
+        "login": "teammate"
+      }
+    }
+  ]
+}

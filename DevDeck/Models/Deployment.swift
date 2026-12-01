@@ -1,0 +1,32 @@
+import Foundation
+
+enum DeploymentState: String, Codable, Equatable, Hashable, Sendable {
+    case queued = "QUEUED"
+    case building = "BUILDING"
+    case initializing = "INITIALIZING"
+    case ready = "READY"
+    case error = "ERROR"
+    case canceled = "CANCELED"
+    case unknown = "UNKNOWN"
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let rawValue = try container.decode(String.self).uppercased()
+        self = DeploymentState(rawValue: rawValue) ?? .unknown
+    }
+}
+
+struct VercelProject: Codable, Equatable, Hashable, Identifiable, Sendable {
+    let id: String
+    let name: String
+}
+
+struct Deployment: Codable, Equatable, Hashable, Identifiable, Sendable {
+    let id: String
+    let projectId: String
+    let projectName: String
+    let state: DeploymentState
+    let branch: String
+    let createdAt: Date
+    let url: URL
+}
