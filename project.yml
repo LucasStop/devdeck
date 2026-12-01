@@ -31,6 +31,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: DevDeck
         GENERATE_INFOPLIST_FILE: YES
         COMBINE_HIDPI_IMAGES: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
   DevDeckTests:
     type: bundle.unit-test

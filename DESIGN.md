@@ -10,13 +10,13 @@ Status do design system: aprovado em 2026-12-01
 Sem UI própria (CLI, API, biblioteca): manter só as seções que existirem (saída de terminal, mensagens, docs, e-mails) e marcar as demais como "N/A".
 
 ## 1. Brand
-- Produto: <PREENCHER: o que é, em 1 linha>
-- Público: <PREENCHER: quem usa e em que contexto (desktop, celular, uso diário ou ocasional)>
-- Personalidade: <PREENCHER: 3-5 adjetivos>
-- Conceito visual: <PREENCHER: a ideia central que ancora ícone, cor e forma>
-- Referências que gosto: <PREENCHER: produtos/sites cujo visual serve de norte, com o que pegar de cada um>
-- Anti-referências: <PREENCHER: o que evitar>
-- Logo / ícone: <PREENCHER: arquivos em design/brand/ e regras de uso: área livre, tamanho mínimo, fundos permitidos>
+- Produto: app de menu bar no Mac que mostra, num olhar, o status dos deploys da Vercel e a fila de PRs do GitHub.
+- Público: o próprio Lucas, uso diário no desktop, em olhadas de segundos.
+- Personalidade: discreto, nativo, direto, confiável.
+- Conceito visual: pilha de cards ("deck") em grafite; o ponto verde no card da frente é o estado "ok" do próprio app. Sem cor de marca: o verde é o mesmo `.green` do estado.
+- Referências que gosto: ícones de utilitários do macOS (squircle com gradiente sutil e um símbolo claro); SF Symbols para o glifo da menu bar.
+- Anti-referências: ícone que parece upload, impressora ou drive; gradiente chamativo; cor de marca que compete com os estados verde, vermelho e cinza.
+- Logo / ícone: ícone do app em [design/brand/devdeck-icon.svg](design/brand/devdeck-icon.svg) (fonte) e [devdeck-icon-1024.png](design/brand/devdeck-icon-1024.png); aplicado em `DevDeck/Assets.xcassets/AppIcon.appiconset`. Fundo: só o squircle grafite (gradiente `#3A3D45` para `#121317`), nunca sobre cor. Tamanho mínimo legível: 16 pt (no menor tamanho vale só a silhueta das camadas). Área livre: 100/1024 em cada lado, já embutida no arquivo. O glifo da menu bar não usa o ícone: é o template em `MenuBarStatusIcon.swift` (3 estados), tingido pelo sistema.
 
 ## 2. Princípios de design
 - <PREENCHER: 3-5 princípios que desempatam decisões, ex.: "denso e rápido antes de bonito", "nunca esconder erro">
