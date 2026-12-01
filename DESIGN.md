@@ -4,7 +4,9 @@ Design system do projeto. É a fonte única de identidade visual e de padrões d
 
 Regra de fluxo: nenhuma tela é implementada antes de ter protótipo aprovado pelo Lucas (ver [Fluxo de protótipo e aprovação](#fluxo-de-protótipo-e-aprovação) e [design/telas.md](design/telas.md)). Mudança em token ou componente atualiza este arquivo no mesmo PR.
 
-Status do design system: <PREENCHER: rascunho | aprovado em AAAA-MM-DD>
+Status do design system: aprovado em 2026-12-01
+
+**Decisão (2026-12-01):** visual nativo Apple, sem cor de marca. Tokens = cores semânticas do sistema (`Color(.label)`, `.secondaryLabel`, `.systemGroupedBackground`, `Color.accentColor` azul, `.green`/`.red`/`.orange` para estado), tipografia SF Pro com Dynamic Type (`.largeTitle`, `.headline`, `.body`, `.footnote`), componentes SwiftUI padrão. Modo escuro automático pelo sistema. Fonte no Figma: kit oficial "macOS 27" ([protótipo](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf)). As seções abaixo com `<PREENCHER>` ficam N/A enquanto essa decisão valer.
 Sem UI própria (CLI, API, biblioteca): manter só as seções que existirem (saída de terminal, mensagens, docs, e-mails) e marcar as demais como "N/A".
 
 ## 1. Brand
@@ -139,7 +141,7 @@ Por componente, registrar em `design/components.md` (ou Storybook) a anatomia e 
 Nenhuma tela é desenvolvida sem protótipo aprovado. O inventário e o status de cada tela ficam em [design/telas.md](design/telas.md); o passo a passo em [design/README.md](design/README.md).
 
 1. Definir a tela a partir de uma história do `docs/PRD.md`.
-2. Prototipar usando só tokens e componentes deste arquivo. Ferramenta: <PREENCHER: Figma | HTML em design/prototypes/ | canvas>.
+2. Prototipar usando só tokens e componentes deste arquivo. Ferramenta: Figma (Team PUCPR).
 3. Cobrir os estados (padrão, vazio, carregando, erro) e os breakpoints/plataformas do projeto.
 4. Lucas revisa e aprova; a data e o link entram em `design/telas.md`.
 5. Só então implementar. A implementação é comparada com o protótipo (captura em `design/screenshots/`) e o teste visual/E2E da tela referencia o aprovado.
