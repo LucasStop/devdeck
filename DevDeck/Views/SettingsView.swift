@@ -80,6 +80,7 @@ struct SettingsView: View {
                 } else if let message = model.repositoriesMessage, model.repositories.isEmpty {
                     helpText(message)
                 } else {
+                    bulkButtons { model.setFilteredRepositories(checked: $0) }
                     checkList(
                         model.filteredRepositories,
                         label: \.fullName,
@@ -135,6 +136,7 @@ struct SettingsView: View {
                 } else if let message = model.projectsMessage, model.projects.isEmpty {
                     helpText(message)
                 } else {
+                    bulkButtons { model.setFilteredProjects(checked: $0) }
                     checkList(
                         model.filteredProjects,
                         label: \.name,
@@ -178,8 +180,10 @@ struct SettingsView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(prompt, text: text)
+            // Título vazio + prompt: dentro de Form o título vira rótulo e esconde o campo.
+            TextField("", text: text, prompt: Text(prompt))
                 .textFieldStyle(.plain)
+                .labelsHidden()
                 .accessibilityLabel(prompt)
         }
         .padding(.horizontal, 8)
@@ -208,6 +212,16 @@ struct SettingsView: View {
         }
         .frame(height: 180)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    /// Atua só sobre o que a busca está mostrando.
+    private func bulkButtons(_ apply: @escaping (Bool) -> Void) -> some View {
+        HStack {
+            Button("Marcar todos") { apply(true) }
+            Button("Desmarcar todos") { apply(false) }
+        }
+        .buttonStyle(.link)
+        .font(.caption)
     }
 
     private func countHeader(_ title: String, checked: Int, total: Int) -> some View {

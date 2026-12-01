@@ -79,6 +79,18 @@ final class SettingsViewModel {
         monitoredRepositoryDraft = Self.toggled(monitoredRepositoryDraft, fullName)
     }
 
+    /// Marca ou desmarca de uma vez o que a busca está mostrando.
+    func setFilteredProjects(checked: Bool) {
+        let ids = Set(filteredProjects.map(\.id))
+        monitoredProjectDraft = checked ? monitoredProjectDraft.union(ids) : monitoredProjectDraft.subtracting(ids)
+    }
+
+    func setFilteredRepositories(checked: Bool) {
+        let names = Set(filteredRepositories.map(\.fullName))
+        monitoredRepositoryDraft = checked
+            ? monitoredRepositoryDraft.union(names) : monitoredRepositoryDraft.subtracting(names)
+    }
+
     /// "N de M marcados": conta só o que está carregado na lista.
     var checkedProjectCount: Int {
         projects.filter { isProjectMonitored($0.id) }.count

@@ -206,6 +206,26 @@ struct SettingsViewModelTests {
         #expect(harness.model.filteredRepositories.map(\.fullName) == ["LucasStop/ong-painel"])
     }
 
+    @Test("Marcar e desmarcar todos atua só sobre o resultado da busca")
+    func bulkToggleRespectsSearch() async {
+        let harness = Self.makeHarness(tokens: [.vercel: "v", .github: "g"])
+        await harness.model.reload()
+
+        harness.model.projectSearch = "API"
+        harness.model.setFilteredProjects(checked: true)
+        #expect(harness.model.checkedProjectCount == 1)
+        #expect(harness.model.isProjectMonitored(harness.model.filteredProjects[0].id))
+
+        harness.model.projectSearch = ""
+        harness.model.setFilteredProjects(checked: true)
+        #expect(harness.model.checkedProjectCount == harness.model.projects.count)
+        harness.model.setFilteredProjects(checked: false)
+        #expect(harness.model.checkedProjectCount == 0)
+
+        harness.model.setFilteredRepositories(checked: true)
+        #expect(harness.model.checkedRepositoryCount == harness.model.repositories.count)
+    }
+
     @Test("Contagem de repositórios marcados conta só o que está carregado")
     func checkedRepositoryCountUsesLoadedList() async {
         let harness = Self.makeHarness(
