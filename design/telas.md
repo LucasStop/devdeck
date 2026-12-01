@@ -4,8 +4,11 @@ Fluxo e regras em [README.md](README.md). Tela só vai para desenvolvimento com 
 
 | ID | Tela / fluxo | História (PRD) | Estados prototipados | Protótipo | Status | Aprovada em | Notas |
 |---|---|---|---|---|---|---|---|
-| T01 | <PREENCHER: ex.: Login> | US-01 | padrão, erro, carregando | <link ou prototypes/t01-login.html> | rascunho | | |
-| T02 | | | | | rascunho | | |
+| D01 | Popover padrão (ícone verde) | US-01, US-02, US-03 | padrão | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada | 2026-12-01 | |
+| D02 | Popover com falha e erro do GitHub (ícone vermelho) | US-01, US-02, US-03 | erro | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada | 2026-12-01 | |
+| D03 | Popover sem tokens (ícone cinza) | US-01 | vazio | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada | 2026-12-01 | |
+| D04 | Ajustes | US-05 | padrão | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada | 2026-12-01 | |
+| D05 | Notificação de deploy com falha | US-04 | padrão | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada | 2026-12-01 | |
 
 Estados: padrão, vazio, carregando, erro (marcar os que se aplicam e foram prototipados).
 Status: rascunho, em revisão, aprovada, implementada.
@@ -14,4 +17,7 @@ Status: rascunho, em revisão, aprovada, implementada.
 
 | Fluxo | Telas | Protótipo navegável | Status |
 |---|---|---|---|
-| <PREENCHER: ex.: Cadastro e primeiro acesso> | T01, T02 | | rascunho |
+| Primeiro uso até ver dados | D03, D04, D01 | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada |
+| Deploy falha | D05, D02 | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada |
+
+Notas: Ajustes ganhou o toggle "Notificar quando um deploy falhar" (aprovado junto). Estado nunca só por cor: glifo e texto acompanham.
