@@ -12,14 +12,24 @@ extension DeploymentTone {
     }
 }
 
+/// Altura natural da lista, medida por dentro do ScrollView (onGeometryChange é macOS 15; o alvo é 14).
+private struct ListHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
+    }
+}
+
 /// Popover da menu bar (D01 v2): abas Vercel e GitHub com contagem, busca da aba ativa,
-/// lista rolável de altura fixa e rodapé sempre visível.
+/// lista com a altura do conteúdo (até 360 pt; acima disso rola) e rodapé sempre visível.
 struct MenuBarView: View {
     let store: StatusStore
 
     @Environment(\.openSettings) private var openSettings
     @State private var tab: PopoverTab = .vercel
     @State private var query = ""
+    @State private var listHeight: CGFloat = 0
     private let opener = SystemURLOpener()
 
     var body: some View {
@@ -41,13 +51,16 @@ struct MenuBarView: View {
             VStack(alignment: .leading, spacing: 8) {
                 tabPicker(model)
                 searchField
-                // A lista rola dentro de uma altura máxima; o rodapé fica fora do scroll.
+                // Altura = conteúdo (inclusive avisos e vazio), até 360 pt; o rodapé fica fora do scroll.
                 ScrollView {
                     listContent(model)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(GeometryReader { proxy in
+                            Color.clear.preference(key: ListHeightKey.self, value: proxy.size.height)
+                        })
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxHeight: 360)
+                .frame(height: min(listHeight, 360))
+                .onPreferenceChange(ListHeightKey.self) { listHeight = $0 }
                 Divider()
                 footer(model)
             }

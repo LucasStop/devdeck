@@ -21,6 +21,10 @@ final class SettingsViewModel {
 
     private(set) var monitoredProjectDraft: Set<String> = []
     private(set) var monitoredRepositoryDraft: Set<String> = []
+    private(set) var monitoredOrganizationDraft: Set<String> = []
+    private(set) var organizations: [GitHubOrganization] = []
+    private(set) var organizationsMessage: String?
+    private(set) var isLoadingOrganizations = false
     private(set) var teams: [VercelTeam] = []
     private(set) var teamsMessage: String?
     private(set) var projects: [VercelProject] = []
@@ -61,6 +65,7 @@ final class SettingsViewModel {
         await loadTeams()
         await loadProjects()
         await loadRepositories()
+        await loadOrganizations()
     }
 
     func isProjectMonitored(_ id: String) -> Bool {
@@ -71,12 +76,25 @@ final class SettingsViewModel {
         monitoredRepositoryDraft.contains(fullName)
     }
 
+    func isOrganizationMonitored(_ login: String) -> Bool {
+        monitoredOrganizationDraft.contains(login)
+    }
+
     func toggleProject(_ id: String) {
         monitoredProjectDraft = Self.toggled(monitoredProjectDraft, id)
     }
 
     func toggleRepository(_ fullName: String) {
         monitoredRepositoryDraft = Self.toggled(monitoredRepositoryDraft, fullName)
+    }
+
+    func toggleOrganization(_ login: String) {
+        monitoredOrganizationDraft = Self.toggled(monitoredOrganizationDraft, login)
+    }
+
+    /// "N de M marcadas": conta só o que está carregado na lista.
+    var checkedOrganizationCount: Int {
+        organizations.filter { isOrganizationMonitored($0.login) }.count
     }
 
     /// Marca ou desmarca de uma vez o que a busca está mostrando.
@@ -130,6 +148,7 @@ final class SettingsViewModel {
         settings.vercelTeamId = teamDraft
         settings.monitoredProjectIds = monitoredProjectDraft
         settings.monitoredRepositories = monitoredRepositoryDraft
+        settings.monitoredOrganizations = monitoredOrganizationDraft
         settings.refreshIntervalSeconds = intervalSeconds
         settings.notifyOnFailure = notifyOnFailure
         if launchAtLogin != settings.launchAtLogin {
@@ -147,6 +166,7 @@ final class SettingsViewModel {
         }
         if githubChanged {
             await loadRepositories()
+            await loadOrganizations()
         }
         onSaved()
     }
@@ -183,6 +203,28 @@ final class SettingsViewModel {
         }
     }
 
+    /// Erro de listagem fica na seção de organizações; não derruba a aba nem a lista de repositórios.
+    private func loadOrganizations() async {
+        organizationsMessage = nil
+        guard let token = try? keychain.read(for: .github) else {
+            organizations = []
+            organizationsMessage = "Salve o token do GitHub para escolher as organizações."
+            return
+        }
+        isLoadingOrganizations = true
+        defer { isLoadingOrganizations = false }
+        do {
+            organizations = try await github.fetchOrganizations(token: token)
+        } catch {
+            organizations = []
+            organizationsMessage = SourceFailureMessage.text(
+                resource: "as organizações",
+                tokenOwner: "do GitHub",
+                error: error
+            )
+        }
+    }
+
     private func loadRepositories() async {
         repositoriesMessage = nil
         guard let token = try? keychain.read(for: .github) else {
@@ -213,6 +255,7 @@ final class SettingsViewModel {
         teamDraft = settings.vercelTeamId
         monitoredProjectDraft = settings.monitoredProjectIds
         monitoredRepositoryDraft = settings.monitoredRepositories
+        monitoredOrganizationDraft = settings.monitoredOrganizations
         projectSearch = ""
         repositorySearch = ""
         errorMessage = nil

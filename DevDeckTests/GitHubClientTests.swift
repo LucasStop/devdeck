@@ -174,4 +174,56 @@ struct GitHubClientTests {
         }
         return Data("[\(items.joined(separator: ","))]".utf8)
     }
+
+    @Test("Lista organizações do token com per_page=100 e autenticação")
+    func fetchesOrganizations() async throws {
+        let data = try FixtureLoader.load("github_orgs")
+        let session = StubURLProtocol.makeSession { request in
+            let url = try #require(request.url)
+            let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+
+            #expect(request.httpMethod == "GET")
+            #expect(url.path == "/user/orgs")
+            #expect(components.queryItems?.contains(URLQueryItem(name: "per_page", value: "100")) == true)
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-github-token")
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)
+            )
+            return (response, data)
+        }
+
+        let client = GitHubClient(apiClient: APIClient(httpClient: session))
+        let organizations = try await client.fetchOrganizations(token: "test-github-token")
+
+        #expect(organizations == [
+            GitHubOrganization(id: 9001, login: "acme-labs"),
+            GitHubOrganization(id: 9002, login: "acme-platform")
+        ])
+    }
+
+    @Test("Busca PRs abertos de uma organização com uma query `org:` e papel de organização")
+    func fetchesOrganizationPullRequestsWithOrgQuery() async throws {
+        let data = try FixtureLoader.load("github_prs_authored")
+        let session = StubURLProtocol.makeSession { request in
+            let url = try #require(request.url)
+            let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+            let query = components.queryItems?.first { $0.name == "q" }?.value
+
+            #expect(url.path == "/search/issues")
+            #expect(query == "is:pr is:open org:acme-labs")
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)
+            )
+            return (response, data)
+        }
+
+        let client = GitHubClient(apiClient: APIClient(httpClient: session))
+        let pullRequests = try await client.fetchOrganizationPullRequests(
+            login: "acme-labs",
+            token: "test-github-token"
+        )
+
+        #expect(pullRequests.isEmpty == false)
+        #expect(pullRequests.allSatisfy { $0.role == .organization })
+    }
 }

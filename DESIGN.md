@@ -98,7 +98,7 @@ Todo componente documenta: anatomia, variantes, tamanhos, estados e comportament
 | Campo de busca | com ícone de lupa, texto de apoio por aba | md | padrão, foco, sem resultado | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + a11y |
 | Link | | | | | |
 | Cartão / painel | | | | | |
-| Tabela / lista | lista rolável de altura fixa (popover e checkboxes de Ajustes) | | vazio, carregando, erro, sem resultado, nada marcado | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E/a11y |
+| Tabela / lista | lista do popover com altura do conteúdo até 360 pt; checkboxes de Ajustes com mínimo de 180 pt, sem altura fixa; lista de organizações sem rolagem (altura das linhas) | | vazio, carregando, erro, sem resultado, nada marcado | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E/a11y |
 | Navegação (barra, abas, breadcrumb) | abas do popover (Vercel N / GitHub N) e abas de Ajustes (Geral, GitHub, Vercel) | | ativo | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E |
 | Modal / diálogo / popover | | | | | |
 | Toast / alerta / banner | | | | | |

@@ -158,7 +158,8 @@ final class PopoverViewModel {
     }
 
     func pullRequestSection(matching query: String) -> SourceSection<PullRequestRow> {
-        if store.markedRepositoryCount == 0, !store.pullRequestsOutcome.isNotConfigured { return .nothingMarked }
+        let nothingMarked = store.markedRepositoryCount == 0 && store.markedOrganizationCount == 0
+        if nothingMarked, !store.pullRequestsOutcome.isNotConfigured { return .nothingMarked }
         switch store.pullRequestsOutcome {
         case .notConfigured:
             return .notConfigured
@@ -223,12 +224,17 @@ final class PopoverViewModel {
 
     private static func pullRequestRows(_ pullRequests: [PullRequest], now: Date) -> [PullRequestRow] {
         pullRequests.map { pullRequest in
-            let role = pullRequest.role == .authored ? "seu" : "revisão pedida"
+            let role: String? = switch pullRequest.role {
+            case .authored: "seu"
+            case .reviewRequested: "revisão pedida"
+            case .organization: nil
+            }
+            let parts = ["\(pullRequest.repository) #\(pullRequest.number)", role].compactMap(\.self)
             return PullRequestRow(
                 id: pullRequest.id,
                 title: pullRequest.title,
                 repository: pullRequest.repository,
-                detail: "\(pullRequest.repository) #\(pullRequest.number) · \(role)",
+                detail: parts.joined(separator: " · "),
                 timeLabel: RelativeTime.label(since: pullRequest.updatedAt, now: now),
                 url: pullRequest.url
             )

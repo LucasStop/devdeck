@@ -16,6 +16,7 @@ final class SettingsStore {
     private enum Key {
         static let monitoredProjectIds = "monitoredProjectIds"
         static let monitoredRepositories = "monitoredRepositories"
+        static let monitoredOrganizations = "monitoredOrganizations"
         static let vercelTeamId = "vercelTeamId"
         static let refreshIntervalSeconds = "refreshIntervalSeconds"
         static let notifyOnFailure = "notifyOnFailure"
@@ -43,6 +44,12 @@ final class SettingsStore {
     var monitoredRepositories: Set<String> {
         get { Set(preferences.object(forKey: Key.monitoredRepositories) as? [String] ?? []) }
         set { preferences.set(newValue.sorted(), forKey: Key.monitoredRepositories) }
+    }
+
+    /// Organizações marcadas por login: todos os PRs abertos da org entram na fila, além dos repos marcados.
+    var monitoredOrganizations: Set<String> {
+        get { Set(preferences.object(forKey: Key.monitoredOrganizations) as? [String] ?? []) }
+        set { preferences.set(newValue.sorted(), forKey: Key.monitoredOrganizations) }
     }
 
     /// Time da Vercel usado em projetos e deploys. nil = conta pessoal.

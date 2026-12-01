@@ -15,7 +15,21 @@ struct SettingsStoreTests {
         #expect(settings.launchAtLogin == false)
         #expect(settings.monitoredProjectIds.isEmpty)
         #expect(settings.monitoredRepositories.isEmpty)
+        #expect(settings.monitoredOrganizations.isEmpty)
         #expect(settings.vercelTeamId == nil)
+    }
+
+    @Test("Organizações marcadas persistem entre instâncias e desmarcar tudo esvazia")
+    func organizationsSurviveRestart() {
+        let preferences = MemoryPreferences()
+        let first = makeSettings(preferences: preferences)
+        first.monitoredOrganizations = ["pucpr-labs", "oparceiro"]
+
+        #expect(SettingsStore(preferences: preferences, loginItem: FakeLoginItem()).monitoredOrganizations
+            == ["oparceiro", "pucpr-labs"])
+
+        first.monitoredOrganizations = []
+        #expect(SettingsStore(preferences: preferences, loginItem: FakeLoginItem()).monitoredOrganizations.isEmpty)
     }
 
     @Test("Preferências persistem entre instâncias (simula reinício)")

@@ -10,7 +10,8 @@ Fluxo e regras em [README.md](README.md). Tela só vai para desenvolvimento com 
 | D04 | Ajustes | US-05 | padrão | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada | 2026-12-01 | |
 | D05 | Notificação de deploy com falha | US-04 | padrão | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada | 2026-12-01 | |
 | D01 v2 | Popover com abas Vercel e GitHub, contagens, busca e lista rolável | US-02, US-03 | padrão, vazio, nada marcado, sem resultado, erro | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada | 2026-12-01 | substitui D01-D04 (versão anterior do popover) |
-| D04 v2 | Ajustes em abas Geral, GitHub e Vercel, com seletor de time e listas marcáveis | US-05 | padrão, carregando, erro, nada marcado | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada | 2026-12-01 | substitui D01-D04 (versão anterior dos Ajustes); tudo desmarcado por padrão |
+| D04 v2 | Ajustes em abas Geral, GitHub e Vercel, com seletor de time e listas marcáveis | US-05 | padrão, carregando, erro, nada marcado | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf) | aprovada | 2026-12-01 | substitui D01-D04 (versão anterior dos Ajustes); tudo desmarcado por padrão; aba GitHub substituída pela D04 v3 |
+| D04 v3 | Ajustes, aba GitHub com seção de organizações (todos os PRs abertos) acima dos repositórios | US-03, US-05 | padrão | [Figma node 13:248](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf?node-id=13-248) | aprovada | 2026-12-01 | substitui a aba GitHub do D04 v2 |
 
 Estados: padrão, vazio, carregando, erro (marcar os que se aplicam e foram prototipados).
 Status: rascunho, em revisão, aprovada, implementada.
@@ -34,3 +35,7 @@ Versão 2 (issue #32, aprovada em 2026-12-01; substitui D01-D04): popover com ab
 
 Divergências do protótipo na implementação v2: o resumo "N seus · N revisões" e os cabeçalhos de seção do popover não estão no protótipo e foram removidos; Salvar e Cancelar ficam juntos no rodapé da janela de Ajustes (o protótipo mostra por aba), com o mesmo efeito.
 - 2026-12-01: "Marcar todos" e "Desmarcar todos" acima das listas de D04 v2 (pedido do Lucas), atuando só sobre o resultado da busca.
+
+Versão 3 (issue #37, aprovada em 2026-12-01; substitui a aba GitHub do D04 v2): seção "Organizações (todos os PRs abertos)" acima de "Repositórios monitorados", sem busca, com "N de M marcadas" e a ajuda do token classic (escopos repo e read:org; o fine-grained só enxerga um owner por token). Organização marcada soma todos os PRs abertos dela aos repositórios marcados, sem duplicar. Divergências do protótipo na implementação: texto "Nenhuma organização nesta conta." (conta sem org) e aviso de erro da listagem na própria seção não estão no protótipo; a lista de organizações não tem rolagem própria (altura pelo conteúdo, como no protótipo), e a lista de repositórios cresce com a janela (mínimo 180 pt).
+
+Layout (issue #36, 2026-12-01, sem mudança de conteúdo no protótipo): popover com a lista na altura do conteúdo, até 360 pt, e avisos e vazio também na altura natural; Ajustes abre em 560 x 720, redimensionável, com mínimo de 520 x 520.

@@ -33,7 +33,7 @@ struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(width: 520, height: 520)
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 720)
         .task { await model.reload() }
     }
 
@@ -66,12 +66,13 @@ struct SettingsView: View {
         Form {
             Section {
                 tokenRow("Token do GitHub", account: .github, draft: $model.githubDraft)
-                helpText("Crie um token fine-grained em [github.com/settings/personal-access-tokens]"
-                    + "(https://github.com/settings/personal-access-tokens): resource owner = sua conta, "
-                    + "permissão Pull requests somente leitura.")
+                helpText("Crie um token classic em [github.com/settings/tokens](https://github.com/settings/tokens) "
+                    + "com os escopos repo e read:org. O fine-grained só enxerga uma conta ou organização por token.")
             } header: {
                 Text("Token (fica só no Keychain)")
             }
+
+            organizationsSection
 
             Section {
                 searchField("Buscar repositório", text: $model.repositorySearch)
@@ -191,7 +192,8 @@ struct SettingsView: View {
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
     }
 
-    /// Lista rolável de altura fixa com checkbox por item. Marcar e desmarcar é livre: nada é obrigatório.
+    /// Lista rolável com checkbox por item, mínimo 180 pt e sem altura fixa: cresce com a janela.
+    /// Marcar e desmarcar é livre: nada é obrigatório.
     private func checkList<Item: Identifiable>(
         _ items: [Item],
         label: KeyPath<Item, String>,
@@ -210,7 +212,7 @@ struct SettingsView: View {
             }
             .padding(8)
         }
-        .frame(height: 180)
+        .frame(minHeight: 180, maxHeight: .infinity)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
     }
 
@@ -224,16 +226,16 @@ struct SettingsView: View {
         .font(.caption)
     }
 
-    private func countHeader(_ title: String, checked: Int, total: Int) -> some View {
+    func countHeader(_ title: String, checked: Int, total: Int, unit: String = "marcados") -> some View {
         HStack {
             Text(title)
             Spacer()
-            Text("\(checked) de \(total) marcados")
+            Text("\(checked) de \(total) \(unit)")
                 .monospacedDigit()
         }
     }
 
-    private func loadingRow(_ text: String) -> some View {
+    func loadingRow(_ text: String) -> some View {
         HStack(spacing: 8) {
             ProgressView()
                 .controlSize(.small)
@@ -243,7 +245,7 @@ struct SettingsView: View {
     }
 
     /// Texto de apoio com link. Markdown do próprio código, sem entrada do usuário.
-    private func helpText(_ markdown: String) -> some View {
+    func helpText(_ markdown: String) -> some View {
         let text = (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
         return Text(text)
             .font(.caption)
