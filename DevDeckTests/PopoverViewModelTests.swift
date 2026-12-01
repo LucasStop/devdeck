@@ -13,7 +13,7 @@ struct PopoverViewModelTests {
         vercel: FakeVercelClient = FakeVercelClient(),
         github: FakeGitHubClient = FakeGitHubClient()
     ) -> StatusStore {
-        StatusStore(keychain: FakeKeychainStore(tokens), vercel: vercel, github: github)
+        StatusStore(keychain: FakeKeychainStore(tokens), vercel: vercel, github: github, settings: makeSettings())
     }
 
     private static func deploymentIDs(_ section: SourceSection<DeploymentRow>) -> [String] {

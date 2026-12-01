@@ -4,15 +4,25 @@ import SwiftUI
 struct DevDeckApp: App {
     @State private var store: StatusStore
     private let scheduler: PollingScheduler
+    private let settingsModel: SettingsViewModel
 
     init() {
+        let keychain = SystemKeychainStore()
+        let vercel = VercelClient()
+        let settings = SettingsStore(preferences: UserDefaults.standard)
         let store = StatusStore(
-            keychain: SystemKeychainStore(),
-            vercel: VercelClient(),
-            github: GitHubClient()
+            keychain: keychain,
+            vercel: vercel,
+            github: GitHubClient(),
+            settings: settings
         )
+        let scheduler = PollingScheduler(interval: settings.refreshInterval) { await store.refresh() }
         _store = State(initialValue: store)
-        scheduler = PollingScheduler { await store.refresh() }
+        self.scheduler = scheduler
+        // Salvar reinicia o ciclo: o refresh roda agora e o novo intervalo passa a valer.
+        settingsModel = SettingsViewModel(keychain: keychain, settings: settings, vercel: vercel) {
+            scheduler.setInterval(settings.refreshInterval)
+        }
     }
 
     var body: some Scene {
@@ -25,7 +35,7 @@ struct DevDeckApp: App {
         .menuBarExtraStyle(.window)
 
         Settings {
-            EmptyView()
+            SettingsView(model: settingsModel)
         }
     }
 }

@@ -39,11 +39,18 @@ final class StatusStore {
     private let keychain: any KeychainStore
     private let vercel: any VercelClientProtocol
     private let github: any GitHubClientProtocol
+    private let settings: SettingsStore
 
-    init(keychain: any KeychainStore, vercel: any VercelClientProtocol, github: any GitHubClientProtocol) {
+    init(
+        keychain: any KeychainStore,
+        vercel: any VercelClientProtocol,
+        github: any GitHubClientProtocol,
+        settings: SettingsStore
+    ) {
         self.keychain = keychain
         self.vercel = vercel
         self.github = github
+        self.settings = settings
     }
 
     func refresh() async {
@@ -87,7 +94,9 @@ final class StatusStore {
             guard let token = try keychain.read(for: .vercel) else { return .notConfigured }
             let client = vercel
             let limit = Self.deploymentsPerProject
+            let monitored = settings.monitoredProjectIds
             let projects = try await client.fetchProjects(token: token)
+                .filter { monitored.isEmpty || monitored.contains($0.id) }
             let deployments = try await withThrowingTaskGroup(of: [Deployment].self) { group in
                 for project in projects {
                     group.addTask {
