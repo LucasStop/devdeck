@@ -43,7 +43,7 @@ labels: fundacao
 pai: fundacao
 depende: architecture
 
-Criar `project.yml` (macOS 14+, Swift 6, targets `DevDeck`, `DevDeckTests`, `DevDeckUITests`), configuração do SwiftLint e estrutura de pastas (`DevDeck/`, `DevDeckTests/`, `DevDeckUITests/`).
+Criar `project.yml` (macOS 14+, Swift 6, targets `DevDeck`, `DevDeckTests`, `DevDeckUITests`, assinatura "Sign to Run Locally" com o time pessoal do Lucas), configuração do SwiftLint e estrutura de pastas (`DevDeck/`, `DevDeckTests/`, `DevDeckUITests/`).
 
 Aceite: `xcodegen generate`, `swiftlint --strict` e `xcodebuild test -scheme DevDeck -destination 'platform=macOS'` passam localmente.
 
@@ -93,7 +93,7 @@ labels: feature
 pai: mvp
 depende: keychain
 
-Implementar `APIClient` atrás de protocolo HTTP (`URLSession`), modelos `Codable` tipados e clientes `VercelClient` (deploys recentes por projeto: estado, branch e horário) e `GitHubClient` (PRs abertos pelo usuário e pedidos de review), tratando erros HTTP (401, 403, 429, 5xx).
+Implementar `APIClient` atrás de protocolo HTTP (`URLSession`), modelos `Codable` tipados e clientes `VercelClient` (lista de projetos da conta e deploys recentes por projeto: estado, branch e horário) e `GitHubClient` (busca `is:pr is:open author:@me` e `review-requested:@me`, sem filtro por repo), tratando erros HTTP (401, 403, 429, 5xx).
 
 Aceite: testes de contrato/integração para Vercel e GitHub passam usando respostas gravadas (fixtures JSON), sem chamadas de rede reais.
 
@@ -117,9 +117,9 @@ depende: us-01, telas
 
 Como desenvolvedor, quero ver os deploys recentes da Vercel por projeto ao abrir a menu bar, para acompanhar estado, branch e horário sem abrir o navegador.
 
-Implementar a seção de deploys da Vercel na `MenuBarView` conforme protótipo aprovado em `design/telas.md`, cobrindo estados padrão, carregando, vazio e erro.
+Implementar a seção de deploys da Vercel na `MenuBarView` (em PR separado da `us-03`) conforme protótipo aprovado em `design/telas.md`, cobrindo estados padrão, carregando, vazio e erro, com clique abrindo a URL do deploy no navegador padrão.
 
-Aceite: dado que o token da Vercel e projetos monitorados estão configurados, quando abro o popover, então vejo os deploys recentes com projeto, estado, branch e horário; sem dados ou em erro, vejo mensagem clara e ação de recarregar.
+Aceite: dado que o token da Vercel e projetos monitorados estão configurados, quando abro o popover, então vejo os deploys recentes com projeto, estado, branch e horário e posso clicar num deploy para abrir a URL no navegador padrão; sem dados ou em erro, vejo mensagem clara e ação de recarregar.
 
 ## US-03: exibir fila de PRs do GitHub no popover
 id: us-03
@@ -129,9 +129,9 @@ depende: us-01, telas
 
 Como desenvolvedor, quero ver na menu bar os PRs abertos por mim e os pedidos de review no GitHub, para priorizar revisões sem alternar de ferramenta.
 
-Implementar a seção de PRs do GitHub na `MenuBarView` conforme protótipo aprovado em `design/telas.md`, separando abertos pelo usuário e pedidos de review, com estados padrão, carregando, vazio e erro.
+Implementar a seção de PRs do GitHub na `MenuBarView` (em PR separado da `us-02`) conforme protótipo aprovado em `design/telas.md`, usando a busca `is:pr is:open author:@me` e `review-requested:@me` sem filtro por repo, com estados padrão, carregando, vazio e erro e clique abrindo a URL do PR no navegador padrão.
 
-Aceite: dado que o token do GitHub está configurado, quando abro o popover, então vejo a lista de PRs abertos por mim e a lista de pedidos de review; sem PRs ou em erro, vejo estado vazio ou erro acionável.
+Aceite: dado que o token do GitHub está configurado, quando abro o popover, então vejo a lista de PRs abertos (`is:pr is:open author:@me` e `review-requested:@me`, sem filtro por repo) e posso clicar num PR para abrir a URL no navegador padrão; sem PRs ou em erro, vejo estado vazio ou erro acionável.
 
 ## US-04: notificação nativa quando um deploy falha
 id: us-04
@@ -153,9 +153,9 @@ depende: keychain, us-01, telas
 
 Como desenvolvedor, quero configurar tokens, projetos monitorados, intervalo de atualização e abertura no login, para adaptar o DevDeck ao meu ambiente.
 
-Implementar `SettingsStore` (`UserDefaults` + `SMAppService`) e `SettingsView` conforme protótipo aprovado em `design/telas.md`, gravando tokens apenas no `KeychainStore`.
+Implementar `SettingsStore` (`UserDefaults` + `SMAppService`) e `SettingsView` conforme protótipo aprovado em `design/telas.md`, carregando a lista de projetos da Vercel pela API para seleção e gravando tokens apenas no `KeychainStore`.
 
-Aceite: dado que abro os Ajustes, quando salvo tokens da Vercel e GitHub, seleciono projetos monitorados, ajusto o intervalo (padrão 60 s) e marco abrir no login, então os tokens vão apenas para o Keychain, as preferências persistem entre reinícios e o polling passa a usar o novo intervalo.
+Aceite: dado que abro os Ajustes, quando salvo tokens da Vercel e GitHub, escolho os projetos monitorados na lista carregada pela API da Vercel, ajusto o intervalo (padrão 60 s) e marco abrir no login, então os tokens vão apenas para o Keychain, as preferências persistem entre reinícios e o polling passa a usar o novo intervalo.
 
 ## docs(readme): documentar instalação, permissões e validar definição de pronto do MVP
 id: readme-e-release
@@ -163,9 +163,9 @@ labels: docs, release
 pai: mvp
 depende: us-02, us-03, us-04, us-05
 
-Escrever `README.md` com instruções de build, instalação em `~/Applications/DevDeck.app` e permissões necessárias (Keychain, Notificações, Login Item). Validar no Mac: abertura no login, consumo < 1% de CPU parado e revisão de prints da menu bar nos 3 estados (AGY Flash).
+Escrever `README.md` com instruções de build, instalação em `~/Applications/DevDeck.app` e permissões necessárias (Keychain, Notificações, Login Item). Validar no Mac: abertura no login, consumo < 1% de CPU parado e revisão manual de prints da menu bar nos 3 estados.
 
-Aceite: `README.md` completo, app instalado em `~/Applications/DevDeck.app` abrindo no login com < 1% de CPU parado e prints dos 3 estados revisados.
+Aceite: `README.md` completo, app instalado em `~/Applications/DevDeck.app` abrindo no login com < 1% de CPU parado e prints dos 3 estados revisados manualmente.
 
 ## spike(cota): avaliar fonte local confiável de uso da cota (Claude Code e AGY)
 id: spike-cota
@@ -175,9 +175,3 @@ depende: architecture
 Spike com timebox de 1 dia (fora do caminho crítico do MVP) para investigar se existe fonte local confiável dos dados de uso de cota do Claude Code e do AGY (conforme `docs/decisoes.md`). Se não houver fonte confiável, registrar a decisão e retirar do escopo.
 
 Aceite: nota de resultado registrada em `docs/decisoes.md` em até 1 dia (viável com fonte documentada ou descartado do escopo).
-
----
-
-### Questões em aberto
-- Confirmar se `docs/PRD.md` adotará exatamente as histórias `US-01` a `US-05` acima (a tabela de User Stories no PRD ainda está com o placeholder `US-01`).
-- Confirmar se `us-02` e `us-03` ficam em PRs separados (como acima) ou juntas em um único PR de `MenuBarView`.

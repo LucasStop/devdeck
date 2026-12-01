@@ -2,7 +2,7 @@
 
 Decisão de quais testes valem para cada parte do projeto. Catálogo de tipos e matriz default: `~/.claude/TESTES.md`. Partes definidas em [ARCHITECTURE.md](ARCHITECTURE.md). Estratégia aprovada pelo Lucas antes da implementação.
 
-Status: rascunho <!-- aprovar trocando para "aprovada em AAAA-MM-DD" -->
+Status: aprovada em 2026-12-01
 
 ## 1. Formato da suíte
 - Formato: Troféu
@@ -14,7 +14,7 @@ Preencher uma linha por parte listada em ARCHITECTURE.md. Tipos: estático, unit
 
 | Parte | Risco principal | Tipos aplicados | Ferramenta | Roda em | Fora de escopo e motivo |
 |---|---|---|---|---|---|
-| Interface (`MenuBarView`, `SettingsView` e ícone na menu bar) | Estado visual errado nos 3 estados (verde, vermelho, cinza), divergência do protótipo aprovado, regressão de acessibilidade | estático, componente, visual, acessibilidade, E2E | SwiftLint; SwiftUI Previews; XCUITest (`performAccessibilityAudit`) + Accessibility Inspector; revisão visual de prints (AGY Flash) | local, PR (E2E/a11y); antes de release (revisão de prints) | E2E só nas jornadas críticas (abrir popover, abrir ajustes) |
+| Interface (`MenuBarView`, `SettingsView` e ícone na menu bar) | Estado visual errado nos 3 estados (verde, vermelho, cinza), divergência do protótipo aprovado, regressão de acessibilidade | estático, componente, visual, acessibilidade, E2E | SwiftLint; SwiftUI Previews; XCUITest (`performAccessibilityAudit`) + Accessibility Inspector; revisão manual de prints | local, PR (E2E/a11y); antes de release (revisão de prints) | E2E só nas jornadas críticas (abrir popover, abrir ajustes); sem `swift-snapshot-testing` no MVP (prints revisados manualmente) |
 | Domínio / regras de negócio (`StatusStore` e modelos) | Cálculo errado do estado global, notificação duplicada ou perdida em falha de deploy, filtro errado de projetos | unitário, integração | Swift Testing / XCTest com fakes de rede, storage e notificação | local, PR | |
 | Persistência (`SettingsStore` / `UserDefaults` e Login Item) | Intervalo inválido, perda de projetos monitorados, falha ao registrar abertura no login | unitário, manual no Mac | Swift Testing / XCTest (`UserDefaults` em suite isolada); teste manual de login no Mac | local, PR (unitário); antes de release (manual) | `SMAppService` não roda de forma confiável no CI headless |
 | Autenticação e permissões (`KeychainStore` e `UserNotifications`) | Vazamento de token em arquivo/log, erro ao salvar/ler/remover no Keychain, permissão de notificação negada mal tratada | unitário, integração, segurança, manual no Mac | Swift Testing / XCTest com fake de protocolo; gitleaks; revisão de entitlements e logs; teste manual no Mac | local, PR (unitário + gitleaks); antes de release (manual) | Keychain real e banner de notificação nativa no CI headless |
@@ -38,20 +38,18 @@ Preencher uma linha por parte listada em ARCHITECTURE.md. Tipos: estático, unit
 - Dependência externa nunca é real nos testes automatizados de PR: usar fake, stub ou servidor de teste. Produção nunca.
 - Dados de teste: fixtures JSON gravadas das respostas da Vercel e do GitHub em `DevDeckTests/Fixtures/`, sanitizadas e sem dado pessoal ou token real.
 - Flaky: corrigir ou quarentenar com issue em até 1 semana; nunca reexecutar até passar.
-- Cobertura: gate de <PREENCHER: %> sobre `DevDeck/Store/` e `DevDeck/Networking/`. Cobertura é alarme, não meta.
-- Teste visual/E2E de tela referencia o protótipo aprovado em `design/telas.md`.
+- Cobertura: sem gate de cobertura no MVP.
+- Teste visual/E2E de tela referencia o protótipo aprovado em `design/telas.md`; sem `swift-snapshot-testing` no MVP (prints revisados manualmente).
 
 ## 5. Rastreabilidade
 
-> Nota: a tabela de histórias em [PRD.md](PRD.md) ainda está com o placeholder `US-01`; os IDs abaixo mapeiam o escopo do MVP em [brief.md](brief.md) e devem ser sincronizados com o PRD.
-
 | História (PRD) | Critério de aceite | Teste(s) | Nível |
 |---|---|---|---|
-| US-01 (Ícone na menu bar) | Ícone mostra verde (tudo certo), vermelho (falha de deploy) ou cinza (sem dados/erro) conforme snapshot do `StatusStore` | `DevDeckTests/StatusStoreTests.swift`, `DevDeckUITests/MenuBarUITests.swift` + revisão de prints nos 3 estados | unitário, E2E/visual |
-| US-02 (Deploys recentes da Vercel) | Popover exibe deploys recentes por projeto monitorado com estado, branch e horário | `DevDeckTests/VercelClientTests.swift`, `DevDeckTests/StatusStoreTests.swift`, `DevDeckUITests/MenuBarUITests.swift` | contrato/integração (fixtures), E2E |
-| US-03 (Fila de PRs do GitHub) | Popover exibe PRs abertos pelo usuário e pedidos de review | `DevDeckTests/GitHubClientTests.swift`, `DevDeckTests/StatusStoreTests.swift`, `DevDeckUITests/MenuBarUITests.swift` | contrato/integração (fixtures), E2E |
+| US-01 (Ícone na menu bar) | Ícone mostra verde (tudo certo), vermelho (falha de deploy) ou cinza (sem dados/erro) conforme snapshot do `StatusStore` | `DevDeckTests/StatusStoreTests.swift`, `DevDeckUITests/MenuBarUITests.swift` + revisão manual de prints nos 3 estados | unitário, E2E/visual |
+| US-02 (Deploys recentes da Vercel) | Popover exibe deploys recentes por projeto monitorado com estado, branch e horário; clique abre a URL no navegador padrão | `DevDeckTests/VercelClientTests.swift`, `DevDeckTests/StatusStoreTests.swift`, `DevDeckUITests/MenuBarUITests.swift` | contrato/integração (fixtures), E2E |
+| US-03 (Fila de PRs do GitHub) | Popover exibe PRs abertos (`is:pr is:open author:@me` e `review-requested:@me`, sem filtro por repo); clique abre a URL no navegador padrão | `DevDeckTests/GitHubClientTests.swift`, `DevDeckTests/StatusStoreTests.swift`, `DevDeckUITests/MenuBarUITests.swift` | contrato/integração (fixtures), E2E |
 | US-04 (Notificação nativa em falha) | Deploy que passa a falhar dispara notificação nativa uma única vez com projeto e branch | `DevDeckTests/NotificationServiceTests.swift`, `DevDeckTests/StatusStoreTests.swift` + validação manual no Mac | unitário, manual |
-| US-05 (Ajustes, Keychain e login) | Tokens salvos apenas no Keychain, projetos monitorados e intervalo (padrão 60 s) persistidos, abertura no login configurável | `DevDeckTests/KeychainStoreTests.swift`, `DevDeckTests/SettingsStoreTests.swift` + validação manual no Mac | unitário, integração, manual |
+| US-05 (Ajustes, Keychain e login) | Tokens salvos apenas no Keychain, projetos monitorados escolhidos na lista carregada pela API da Vercel, intervalo (padrão 60 s) persistido e abertura no login configurável | `DevDeckTests/KeychainStoreTests.swift`, `DevDeckTests/SettingsStoreTests.swift` + validação manual no Mac | unitário, integração, manual |
 
 ## 6. Comandos
 
@@ -68,8 +66,3 @@ swiftlint --strict                                                              
 - [ ] Bug corrigido tem teste de regressão
 - [ ] Tela nova ou alterada tem protótipo aprovado e teste (E2E/visual/a11y) conforme a tabela da seção 2
 - [ ] Este arquivo atualizado se a estratégia mudou
-
-## Questões em aberto
-- Qual percentual mínimo de cobertura usar como gate em `DevDeck/Store/` e `DevDeck/Networking/`?
-- Adotar `swift-snapshot-testing` como dependência SPM para testes visuais ou validar a parte visual apenas com prints revisados pelo AGY Flash (conforme [brief.md](brief.md))?
-- Confirmar o preenchimento da tabela de User Stories (`US-01` a `US-05`) em [PRD.md](PRD.md) para alinhar a rastreabilidade.

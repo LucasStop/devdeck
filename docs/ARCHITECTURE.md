@@ -3,7 +3,7 @@
 Visão das partes do sistema e de como se conectam. Cada parte aqui ganha uma linha em [TESTING.md](TESTING.md). Decisões difíceis de reverter viram ADR em [adr/](adr/).
 Parte com UI tem suas telas em [../design/telas.md](../design/telas.md).
 
-Status: rascunho <!-- aprovar trocando para "aprovada em AAAA-MM-DD" -->
+Status: aprovada em 2026-12-01
 
 ## 1. Contexto
 - O que o sistema faz: app de menu bar nativo para macOS que mostra, num olhar, o status dos deploys recentes da Vercel e a fila de PRs do GitHub, com ícone de estado (verde, vermelho ou cinza) e notificação nativa quando um deploy falha (ver [PRD.md](PRD.md)).
@@ -21,7 +21,7 @@ Inventário. Marcar `-` quando a parte não existe.
 | Domínio / regras de negócio | Estado global (`StatusStore`), cálculo do estado do ícone, detecção de novos deploys com falha, filtro de projetos monitorados e modelos tipados | Swift 6 (`@Observable`, sem dependência de SwiftUI) | `DevDeck/Store/`, `DevDeck/Models/` | Integrações externas, Persistência, Jobs | Não |
 | Persistência (banco, cache, arquivos) | Preferências não sensíveis (projetos monitorados, intervalo de atualização padrão 60 s, abrir no login) e último snapshot em memória | `UserDefaults` (atrás de protocolo) + `SMAppService` | `DevDeck/Storage/` | `-` | Não |
 | Autenticação e permissões | Armazenamento, leitura e remoção de tokens pessoais da Vercel e do GitHub; pedido de permissão de notificações | Keychain (`Security`) + `UserNotifications` (atrás de protocolos) | `DevDeck/Security/` | `-` | Sim (tokens GitHub e Vercel) |
-| Integrações externas | Cliente HTTP base (`APIClient`) e clientes tipados `VercelClient` (deploys recentes: estado, branch, horário) e `GitHubClient` (PRs abertos pelo usuário e pedidos de review) | `URLSession` + `Codable` (validação nas bordas) | `DevDeck/Networking/` | Autenticação | Sim (header `Authorization` em HTTPS) |
+| Integrações externas | Cliente HTTP base (`APIClient`) e clientes tipados `VercelClient` (lista de projetos da conta e deploys recentes: estado, branch, horário) e `GitHubClient` (busca `is:pr is:open author:@me` e `review-requested:@me`, sem filtro por repo) | `URLSession` + `Codable` (validação nas bordas) | `DevDeck/Networking/` | Autenticação | Sim (header `Authorization` em HTTPS) |
 | Jobs, filas, agendamentos | Polling periódico configurável (padrão 60 s) e disparo de notificação nativa em falha de deploy | Swift Concurrency (`Task` / `ContinuousClock`) + `UserNotifications` | `DevDeck/Services/` | Domínio, Integrações externas | Não |
 | CLI / automações | `-` | `-` | `-` | `-` | `-` |
 | Dados / ETL / ML | `-` | `-` | `-` | `-` | `-` |
@@ -48,9 +48,9 @@ flowchart LR
 ```
 
 ## 4. Fluxos principais
-- **Configuração inicial (`US-05`)**: o usuário abre `SettingsView`, informa os tokens da Vercel e do GitHub, escolhe os projetos monitorados, o intervalo de atualização (padrão 60 s) e a opção de abrir no login. Os tokens vão para o `KeychainStore`; as preferências vão para o `SettingsStore` (`UserDefaults` e `SMAppService`). O `StatusStore` dispara uma atualização imediata.
+- **Configuração inicial (`US-05`)**: o usuário abre `SettingsView`, informa os tokens da Vercel e do GitHub, escolhe os projetos monitorados na lista carregada pela API da Vercel, define o intervalo de atualização (padrão 60 s) e a opção de abrir no login. Os tokens vão para o `KeychainStore`; as preferências vão para o `SettingsStore` (`UserDefaults` e `SMAppService`). O `StatusStore` dispara uma atualização imediata.
 - **Polling e ícone na menu bar (`US-01`)**: o `PollingScheduler` acorda no intervalo configurado e aciona o `StatusStore`, que chama `VercelClient` e `GitHubClient` em paralelo via `APIClient`. O `StatusStore` calcula o estado global — verde (tudo certo), vermelho (algum deploy monitorado falhou) ou cinza (sem tokens, sem dados ou erro de consulta) — e atualiza o ícone na menu bar.
-- **Consulta de deploys e PRs (`US-02`, `US-03`)**: ao clicar no ícone da menu bar, o `MenuBarView` lê o snapshot atual do `StatusStore` e lista os deploys recentes da Vercel (projeto, estado, branch e horário) e a fila de PRs do GitHub (abertos pelo usuário e pedidos de review).
+- **Consulta de deploys e PRs (`US-02`, `US-03`)**: ao clicar no ícone da menu bar, o `MenuBarView` lê o snapshot atual do `StatusStore` e lista os deploys recentes da Vercel (projeto, estado, branch e horário) e a fila de PRs do GitHub (`is:pr is:open author:@me` e `review-requested:@me`, sem filtro por repo). Clicar em um deploy ou PR abre a URL correspondente no navegador padrão.
 - **Notificação de deploy com falha (`US-04`)**: ao atualizar os deploys, o `StatusStore` compara com o conjunto de deploys já notificados. Se detectar um deploy novo em estado de falha, chama o `NotificationService` (`UserNotifications`) com projeto e branch, evitando alertas duplicados.
 
 ## 5. Dados
@@ -70,7 +70,7 @@ flowchart LR
 - Ambientes: local (Mac do Lucas com Xcode/XcodeGen) e CI (GitHub Actions em runner macOS para build, lint e testes).
 - Portas locais: N/A (app nativo macOS, sem servidor HTTP local).
 - Deploy: build Release local com `xcodebuild -scheme DevDeck -configuration Release build`, instalação em `~/Applications/DevDeck.app` e remoção de `build.noindex/` e DerivedData. Rollback: reinstalar o `.app` anterior ou recompilar o commit anterior.
-- Distribuição: <PREENCHER: sem assinatura (uso pessoal) | assinatura com Apple Developer ID / notarização>.
+- Distribuição: assinatura "Sign to Run Locally" com o time pessoal do Lucas, para o Keychain não pedir permissão a cada build.
 
 ## 8. Qualidade e operação
 - Estratégia de testes: [TESTING.md](TESTING.md).
@@ -84,7 +84,7 @@ flowchart LR
 ## 9. Riscos e dívida conhecida
 - Rate limit das APIs da Vercel ou do GitHub com polling a cada 60 s: impacto de dados desatualizados ou ícone cinza; mitigação com intervalo configurável, tratamento explícito de HTTP 429 e backoff temporário.
 - Notificações repetidas para o mesmo deploy falho entre ciclos de polling: impacto de ruído para o usuário; mitigação mantendo em memória o conjunto de `Deployment.id` já notificados.
-- Prompts repetidos do Keychain em builds sem assinatura: impacto de atrito a cada nova compilação; mitigação depende da decisão de assinatura/distribuição.
+- Prompts repetidos do Keychain entre builds: mitigado usando assinatura "Sign to Run Locally" com o time pessoal do Lucas.
 - Viabilidade do uso de cota (Claude Code e AGY): risco de não existir fonte local confiável; mitigação isolando o tema num spike de 1 dia fora do caminho crítico do MVP (sai do escopo se inviável).
 
 ## 10. Decisões (ADR)
@@ -94,9 +94,3 @@ flowchart LR
 | [0001](adr/0001-exemplo.md) | Tokens do GitHub e da Vercel exclusivamente no Keychain, nunca em arquivo ou log (registrado em [decisoes.md](decisoes.md)) | aceita (pendente formalizar ADR) |
 | — | Uso da cota (Claude Code e AGY) como spike de 1 dia fora do caminho crítico do MVP (registrado em [decisoes.md](decisoes.md)) | aceita (ver [decisoes.md](decisoes.md)) |
 | — | App nativo sem backend próprio, com efeitos de sistema (rede, Keychain, UserDefaults, notificações) atrás de protocolos para fakes nos testes | proposta |
-
-## Questões em aberto
-- Distribuição/assinatura do `.app`: compilar sem assinatura (uso pessoal) ou assinar com certificado Apple Developer (evita prompts repetidos do Keychain a cada rebuild)?
-- Seleção de projetos da Vercel nos Ajustes: carregar a lista de projetos pela API da Vercel para seleção ou permitir informar IDs/nomes manualmente?
-- Escopo da fila de PRs do GitHub: consultar PRs em todos os repositórios acessíveis pelo token ou filtrar por organizações/repositórios escolhidos nos Ajustes?
-- Clique em um deploy ou PR no popover: abrir a URL correspondente no navegador padrão?
