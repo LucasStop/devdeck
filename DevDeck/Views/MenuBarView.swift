@@ -29,6 +29,8 @@ struct MenuBarView: View {
         .padding(8)
         .frame(width: 360)
         .onChange(of: tab) { _, _ in query = "" }
+        // App de menu bar (LSUIElement) não fica ativo sozinho: sem isso o campo de busca não recebe teclado.
+        .onAppear { NSApplication.shared.activate() }
     }
 
     @ViewBuilder
@@ -68,8 +70,13 @@ struct MenuBarView: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            TextField(tab == .vercel ? "Buscar projeto" : "Buscar PR ou repositório", text: $query)
-                .textFieldStyle(.plain)
+            TextField(
+                "",
+                text: $query,
+                prompt: Text(tab == .vercel ? "Buscar projeto" : "Buscar PR ou repositório")
+            )
+            .textFieldStyle(.plain)
+            .labelsHidden()
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
