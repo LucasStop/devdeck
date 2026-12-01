@@ -2,11 +2,11 @@
 
 Decisão de quais testes valem para cada parte do projeto. Catálogo de tipos e matriz default: `~/.claude/TESTES.md`. Partes definidas em [ARCHITECTURE.md](ARCHITECTURE.md). Estratégia aprovada pelo Lucas antes da implementação.
 
-Status: <PREENCHER: rascunho | aprovada em AAAA-MM-DD>
+Status: aprovada em 2026-12-01
 
 ## 1. Formato da suíte
 - Formato: Troféu
-- Por quê: O risco mora na interação e na integração entre componentes, não em funções isoladas: análise estática na base, integração (componente com dados simulados) como foco, poucas jornadas E2E.
+- Por quê: O risco mora na interação entre estado (`StatusStore`), clientes de API (`VercelClient`, `GitHubClient`), Keychain e UI da menu bar, não em funções isoladas: análise estática na base, testes unitários/integração com fakes e respostas gravadas como foco, e poucas jornadas de UI/manuais críticas.
 
 ## 2. Testes por parte
 
@@ -14,45 +14,50 @@ Preencher uma linha por parte listada em ARCHITECTURE.md. Tipos: estático, unit
 
 | Parte | Risco principal | Tipos aplicados | Ferramenta | Roda em | Fora de escopo e motivo |
 |---|---|---|---|---|---|
-| Componentes (design system) | Estado ou variante quebrada, regressão visual | estático, componente, visual, acessibilidade | XCTest das ViewModels + SwiftUI previews; swift-snapshot-testing; XCUITest performAccessibilityAudit + Accessibility Inspector | local, PR | |
-| Telas e fluxos | Jornada quebrada, divergência do protótipo aprovado | integração, E2E, visual, acessibilidade | XCUITest; swift-snapshot-testing | PR (smoke), nightly | E2E só nas jornadas críticas |
-| Estado e dados no cliente | Estado inconsistente, cache velho | unitário, integração | Swift Testing / XCTest; XCTest com fakes de sistema (arquivo, processo, rede) | local, PR | |
-| Integração com a API | Contrato divergente, erro mal tratado | integração com API simulada, contrato | XCTest com fakes de sistema (arquivo, processo, rede); N/A (app nativo) | PR | API real nunca roda no PR |
-| Navegação e rotas | Rota quebrada, guarda de acesso falha | integração, E2E | XCUITest | PR | |
-| Acessibilidade | Teclado, leitor de tela, contraste | acessibilidade | XCUITest performAccessibilityAudit + Accessibility Inspector | PR, passada manual antes de release | |
-| Desempenho de carregamento | Bundle e métricas web ruins | desempenho | XCTest measure + Instruments | nightly | Sem SLA, só alerta |
+| Interface (`MenuBarView`, `SettingsView` e ícone na menu bar) | Estado visual errado nos 3 estados (verde, vermelho, cinza), divergência do protótipo aprovado, regressão de acessibilidade | estático, componente, visual, acessibilidade, E2E | SwiftLint; SwiftUI Previews; XCUITest (`performAccessibilityAudit`) + Accessibility Inspector; revisão manual de prints | local, PR (E2E/a11y); antes de release (revisão de prints) | E2E só nas jornadas críticas (abrir popover, abrir ajustes); sem `swift-snapshot-testing` no MVP (prints revisados manualmente) |
+| Domínio / regras de negócio (`StatusStore` e modelos) | Cálculo errado do estado global, notificação duplicada ou perdida em falha de deploy, filtro errado de projetos | unitário, integração | Swift Testing / XCTest com fakes de rede, storage e notificação | local, PR | |
+| Persistência (`SettingsStore` / `UserDefaults` e Login Item) | Intervalo inválido, perda de projetos monitorados, falha ao registrar abertura no login | unitário, manual no Mac | Swift Testing / XCTest (`UserDefaults` em suite isolada); teste manual de login no Mac | local, PR (unitário); antes de release (manual) | `SMAppService` não roda de forma confiável no CI headless |
+| Autenticação e permissões (`KeychainStore` e `UserNotifications`) | Vazamento de token em arquivo/log, erro ao salvar/ler/remover no Keychain, permissão de notificação negada mal tratada | unitário, integração, segurança, manual no Mac | Swift Testing / XCTest com fake de protocolo; gitleaks; revisão de entitlements e logs; teste manual no Mac | local, PR (unitário + gitleaks); antes de release (manual) | Keychain real e banner de notificação nativa no CI headless |
+| Integrações externas (`APIClient`, `VercelClient`, `GitHubClient`) | Contrato divergente das APIs da Vercel/GitHub, erro HTTP (401, 403, 429, 5xx) ou JSON inesperado mal tratado | contrato, integração com respostas gravadas | Swift Testing / XCTest com `URLProtocol` stub e fixtures JSON gravadas em `DevDeckTests/Fixtures/` | local, PR | API real da Vercel ou GitHub nunca roda no PR (evita flakiness e exposição de token) |
+| Jobs e agendamentos (`PollingScheduler` e `NotificationService`) | Consumo > 1% de CPU parado, tasks duplicadas ao mudar intervalo, notificação repetida | unitário, desempenho | Swift Testing / XCTest com relógio/scheduler injetável; XCTest `measure` + Instruments / Activity Monitor | local, PR (unitário); antes de release (desempenho) | |
+| Infra, build e empacotamento (XcodeGen, CI, bundle `.app`) | `project.yml` dessincronizado, warning ignorado, segredo commitado | estático, smoke | `xcodegen generate`, `swiftlint --strict`, `gitleaks`, `xcodebuild` | local (lefthook), PR (CI) | |
 
 "Roda em": local (pré-commit ou sob demanda), PR (CI bloqueante), deploy (smoke pós-deploy), nightly (agendado).
 
 ## 3. Testes do projeto inteiro
-- Estático: SwiftLint + compilador com warnings como erro + gitleaks, no `lefthook.yml` e no CI.
-- Smoke: <PREENCHER: o que checa e quando roda (primeiro job do CI e depois do deploy)>.
+- Estático: `swiftlint --strict` + compilador Swift 6 com warnings como erro + `gitleaks`, no `lefthook.yml` e no CI.
+- Smoke: primeiro job do CI gera o projeto com `xcodegen generate`, compila o scheme `DevDeck` em macOS e executa a suíte de testes; após build Release local em `~/Applications/DevDeck.app`, smoke manual abrindo o app e verificando o ícone na menu bar.
 - Regressão: a suíte completa roda em todo PR. Bug corrigido entra com teste que falha antes da correção, no mesmo PR.
 - Aceitação: cada história do `PRD.md` tem ao menos um teste (ou checagem manual descrita) ligado ao critério de aceite. Mapa em [Rastreabilidade](#5-rastreabilidade).
-- Exploratório: <PREENCHER: antes de cada release, charter de 30-60 min>.
-- Não funcionais: desempenho (XCTest measure + Instruments; meta <PREENCHER>), segurança (gitleaks + revisão de entitlements e Keychain), acessibilidade (XCUITest performAccessibilityAudit + Accessibility Inspector), compatibilidade (matriz <PREENCHER>).
+- Exploratório: antes de fechar o MVP (Semana 1) e antes de cada release, charter de 30 min no Mac do Lucas cobrindo abertura no login, tokens válidos/inválidos, perda de rede (ícone cinza), deploy com falha (ícone vermelho + notificação nativa) e CPU parado.
+- Não funcionais: desempenho (XCTest `measure` + Instruments / Activity Monitor; meta `< 1%` de CPU parado), segurança (`gitleaks` + revisão de entitlements, Keychain e ausência de tokens em logs/arquivos), acessibilidade (`XCUITest` `performAccessibilityAudit` + Accessibility Inspector), compatibilidade (macOS 14+; não há alvo iOS neste repo — projetos iOS exigem teste em aparelho físico antes de fechar tarefa).
 
 ## 4. Regras
 - Cada teste no nível mais baixo que pega o defeito; sem repetir caso de borda entre níveis.
 - Teste de regra de negócio nasce antes ou junto do código (TDD, `/tdd`).
 - Dependência externa nunca é real nos testes automatizados de PR: usar fake, stub ou servidor de teste. Produção nunca.
-- Dados de teste: <PREENCHER: fixtures | factories | seed>, sem dado pessoal real.
-- Flaky: corrigir ou quarentenar com issue em até <PREENCHER: 1 semana>; nunca reexecutar até passar.
-- Cobertura: gate de <PREENCHER: %> sobre <PREENCHER: domínio/regra de negócio>. Cobertura é alarme, não meta.
-- Teste visual/E2E de tela referencia o protótipo aprovado em `design/telas.md`.
+- Dados de teste: fixtures JSON gravadas das respostas da Vercel e do GitHub em `DevDeckTests/Fixtures/`, sanitizadas e sem dado pessoal ou token real.
+- Flaky: corrigir ou quarentenar com issue em até 1 semana; nunca reexecutar até passar.
+- Cobertura: sem gate de cobertura no MVP.
+- Teste visual/E2E de tela referencia o protótipo aprovado em `design/telas.md`; sem `swift-snapshot-testing` no MVP (prints revisados manualmente).
 
 ## 5. Rastreabilidade
 
 | História (PRD) | Critério de aceite | Teste(s) | Nível |
 |---|---|---|---|
-| US-01 | <PREENCHER> | <caminho do teste> | <unitário/E2E/manual> |
+| US-01 (Ícone na menu bar) | Ícone mostra verde (tudo certo), vermelho (falha de deploy) ou cinza (sem dados/erro) conforme snapshot do `StatusStore` | `DevDeckTests/StatusStoreTests.swift`, `DevDeckUITests/MenuBarUITests.swift` + revisão manual de prints nos 3 estados | unitário, E2E/visual |
+| US-02 (Deploys recentes da Vercel) | Popover exibe deploys recentes por projeto monitorado com estado, branch e horário; clique abre a URL no navegador padrão | `DevDeckTests/VercelClientTests.swift`, `DevDeckTests/StatusStoreTests.swift`, `DevDeckUITests/MenuBarUITests.swift` | contrato/integração (fixtures), E2E |
+| US-03 (Fila de PRs do GitHub) | Popover exibe PRs abertos (`is:pr is:open author:@me` e `review-requested:@me`, sem filtro por repo); clique abre a URL no navegador padrão | `DevDeckTests/GitHubClientTests.swift`, `DevDeckTests/StatusStoreTests.swift`, `DevDeckUITests/MenuBarUITests.swift` | contrato/integração (fixtures), E2E |
+| US-04 (Notificação nativa em falha) | Deploy que passa a falhar dispara notificação nativa uma única vez com projeto e branch | `DevDeckTests/NotificationServiceTests.swift`, `DevDeckTests/StatusStoreTests.swift` + validação manual no Mac | unitário, manual |
+| US-05 (Ajustes, Keychain e login) | Tokens salvos apenas no Keychain, projetos monitorados escolhidos na lista carregada pela API da Vercel, intervalo (padrão 60 s) persistido e abertura no login configurável | `DevDeckTests/KeychainStoreTests.swift`, `DevDeckTests/SettingsStoreTests.swift` + validação manual no Mac | unitário, integração, manual |
 
 ## 6. Comandos
 
 ```bash
-xcodebuild test -scheme <PREENCHER: scheme> -destination 'platform=macOS'    # unitário + componente + integração
-xcodebuild test -scheme <PREENCHER: scheme de UI tests> -destination 'platform=macOS'     # E2E
-swiftlint --strict    # estático
+xcodegen generate                                                                # gera .xcodeproj a partir de project.yml
+xcodebuild test -scheme DevDeck -destination 'platform=macOS'                    # unitário + componente + integração + contrato
+xcodebuild test -scheme DevDeckUITests -destination 'platform=macOS'             # E2E / UI + acessibilidade
+swiftlint --strict                                                               # estático
 ```
 
 ## 7. Pronto (Definition of Done) para PR

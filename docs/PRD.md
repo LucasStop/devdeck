@@ -14,7 +14,11 @@ Se a história envolve tela, ela aparece em [../design/telas.md](../design/telas
 
 | ID | História | Critério de aceite (dado / quando / então) |
 |---|---|---|
-| US-01 | Como <papel>, quero <ação>, para <benefício> | Dado <contexto>, quando <ação>, então <resultado> |
+| US-01 | ícone de estado na menu bar (verde, vermelho, cinza) | dado que o app está rodando na menu bar, quando todos os deploys monitorados estão saudáveis o ícone fica verde; quando há falha fica vermelho; quando não há tokens, dados ou a consulta falha fica cinza, com rótulo de acessibilidade correspondente. |
+| US-02 | exibir deploys recentes da Vercel no popover | dado que o token da Vercel e projetos monitorados estão configurados, quando abro o popover, então vejo os deploys recentes com projeto, estado, branch e horário e posso clicar num deploy para abrir a URL no navegador padrão; sem dados ou em erro, vejo mensagem clara e ação de recarregar. |
+| US-03 | exibir fila de PRs do GitHub no popover | dado que o token do GitHub está configurado, quando abro o popover, então vejo a lista de PRs abertos (`is:pr is:open author:@me` e `review-requested:@me`, sem filtro por repo) e posso clicar num PR para abrir a URL no navegador padrão; sem PRs ou em erro, vejo estado vazio ou erro acionável. |
+| US-04 | notificação nativa quando um deploy falha | dado que a permissão de notificação foi concedida, quando um deploy monitorado muda para falha, então o macOS exibe uma notificação nativa com projeto e branch uma única vez para aquele deploy; testes unitários validam a detecção e deduplicação. |
+| US-05 | tela de ajustes (tokens, projetos monitorados, intervalo e abrir no login) | dado que abro os Ajustes, quando salvo tokens da Vercel e GitHub, escolho os projetos monitorados na lista carregada pela API da Vercel, ajusto o intervalo (padrão 60 s) e marco abrir no login, então os tokens vão apenas para o Keychain, as preferências persistem entre reinícios e o polling passa a usar o novo intervalo. |
 
 ## Implementation Decisions
 - Plataforma e stack: SwiftUI, Swift 6, macOS 14+, Keychain, UserNotifications
@@ -27,7 +31,7 @@ Se a história envolve tela, ela aparece em [../design/telas.md](../design/telas
 
 ## Testing Decisions
 - Estratégia e matriz por parte: [TESTING.md](TESTING.md).
-- <PREENCHER: o que torna um bom teste aqui, módulos que merecem teste mais pesado>
+- Foco em testes unitários e de integração/contrato com fakes e fixtures (`StatusStore`, `VercelClient`, `GitHubClient`), sem gate de cobertura e sem `swift-snapshot-testing` no MVP (prints revisados manualmente).
 
 ## Out of Scope
 - EAS, health check de servidores, pendências, widgets, uso da cota (v2).
