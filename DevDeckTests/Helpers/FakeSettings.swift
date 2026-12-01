@@ -28,17 +28,27 @@ final class FakeLoginItem: LoginItemControlling {
     }
 }
 
+/// Cria ajustes com as contas de teste. Monitorados (projetos da Vercel) e repositórios/orgs (GitHub)
+/// vão para a seleção da conta de cada serviço, como a tela grava.
 @MainActor
 func makeSettings(
     monitored: Set<String> = [],
     repositories: Set<String> = [],
     organizations: Set<String> = [],
+    vercelTeamId: String? = nil,
+    accounts: [Account] = [TestAccounts.github, TestAccounts.vercel],
     preferences: MemoryPreferences = MemoryPreferences(),
     loginItem: FakeLoginItem = FakeLoginItem()
 ) -> SettingsStore {
     let settings = SettingsStore(preferences: preferences, loginItem: loginItem)
-    settings.monitoredProjectIds = monitored
-    settings.monitoredRepositories = repositories
-    settings.monitoredOrganizations = organizations
+    settings.accounts = accounts
+    settings.setSelection(
+        AccountSelection(teamId: vercelTeamId, projectIds: monitored),
+        for: TestAccounts.vercel.id
+    )
+    settings.setSelection(
+        AccountSelection(repositories: repositories, organizations: organizations),
+        for: TestAccounts.github.id
+    )
     return settings
 }

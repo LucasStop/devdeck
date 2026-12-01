@@ -28,6 +28,12 @@ final class CallLog: @unchecked Sendable {
 struct FakeVercelClient: VercelClientProtocol {
     var teams: [VercelTeam] = []
     var projects: [VercelProject] = []
+    /// Projetos por token; sem entrada, vale `projects`.
+    var projectsByToken: [String: [VercelProject]] = [:]
+    /// Tokens cujas chamadas falham (erro de uma conta só).
+    var failingTokens: Set<String> = []
+    /// Login por token. Sem entrada, `fetchLogin` falha como token inválido.
+    var logins: [String: String] = [:]
     var deploymentsByProject: [String: [Deployment]] = [:]
     var error: (any Error)?
     /// Log de build por deployment id.
@@ -40,9 +46,15 @@ struct FakeVercelClient: VercelClientProtocol {
         return teams
     }
 
+    func fetchLogin(token: String) async throws -> String {
+        guard let login = logins[token], !failingTokens.contains(token) else { throw FakeFailure() }
+        return login
+    }
+
     func fetchProjects(token: String, teamId: String?) async throws -> [VercelProject] {
+        if failingTokens.contains(token) { throw FakeFailure() }
         if let error { throw error }
-        return projects
+        return projectsByToken[token] ?? projects
     }
 
     func fetchDeployments(projectId: String, token: String, teamId: String?, limit: Int) async throws -> [Deployment] {
@@ -61,6 +73,14 @@ struct FakeGitHubClient: GitHubClientProtocol {
     var pullRequests: [PullRequest] = []
     var repositories: [GitHubRepository] = []
     var organizations: [GitHubOrganization] = []
+    /// PRs, repositórios e organizações por token; sem entrada, valem os globais acima.
+    var pullRequestsByToken: [String: [PullRequest]] = [:]
+    var repositoriesByToken: [String: [GitHubRepository]] = [:]
+    var organizationsByToken: [String: [GitHubOrganization]] = [:]
+    /// Tokens cujas chamadas falham (erro de uma conta só).
+    var failingTokens: Set<String> = []
+    /// Login por token. Sem entrada, `fetchLogin` falha como token inválido.
+    var logins: [String: String] = [:]
     /// PRs abertos por login de organização.
     var organizationPullRequests: [String: [PullRequest]] = [:]
     var error: (any Error)?
@@ -73,23 +93,32 @@ struct FakeGitHubClient: GitHubClientProtocol {
     let headShaCalls = CallLog()
     let checkRunCalls = CallLog()
 
+    func fetchLogin(token: String) async throws -> String {
+        guard let login = logins[token], !failingTokens.contains(token) else { throw FakeFailure() }
+        return login
+    }
+
     func fetchPullRequests(token: String) async throws -> [PullRequest] {
+        if failingTokens.contains(token) { throw FakeFailure() }
         if let error { throw error }
-        return pullRequests
+        return pullRequestsByToken[token] ?? pullRequests
     }
 
     func fetchRepositories(token: String) async throws -> [GitHubRepository] {
+        if failingTokens.contains(token) { throw FakeFailure() }
         if let error { throw error }
-        return repositories
+        return repositoriesByToken[token] ?? repositories
     }
 
     func fetchOrganizations(token: String) async throws -> [GitHubOrganization] {
+        if failingTokens.contains(token) { throw FakeFailure() }
         if let organizationsError { throw organizationsError }
         if let error { throw error }
-        return organizations
+        return organizationsByToken[token] ?? organizations
     }
 
     func fetchOrganizationPullRequests(login: String, token: String) async throws -> [PullRequest] {
+        if failingTokens.contains(token) { throw FakeFailure() }
         if let error { throw error }
         return organizationPullRequests[login] ?? []
     }

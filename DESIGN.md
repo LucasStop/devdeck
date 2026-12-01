@@ -100,6 +100,7 @@ Todo componente documenta: anatomia, variantes, tamanhos, estados e comportament
 | Link | | | | | |
 | Cartão / painel | | | | | |
 | Tabela / lista | lista do popover com altura do conteúdo até 360 pt; checkboxes de Ajustes com mínimo de 180 pt, sem altura fixa; lista de organizações sem rolagem (altura das linhas) | | vazio, carregando, erro, sem resultado, nada marcado | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E/a11y |
+| Lista de contas (seleção de conta, D07) | linha com avatar (círculo), nome (login ou rótulo), subtítulo "rótulo · token" (GitHub: "rótulo · token classic") e estado do token; selecionada com fundo de destaque | | padrão, selecionada, token salvo ("✓ token salvo", prototipado); token inválido ("token inválido", em vermelho), sem token, token não salvo e vazio (sem conta) são da implementação, não prototipados | `DevDeck/Views/SettingsAccounts.swift` | componente + a11y |
 | Navegação (barra, abas, breadcrumb) | abas do popover (Vercel N / GitHub N) e abas de Ajustes (Geral, GitHub, Vercel) | | ativo | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E |
 | Modal / diálogo / popover | | | | | |
 | Toast / alerta / banner | | | | | |
@@ -113,6 +114,7 @@ Por componente, registrar em `design/components.md` (ou Storybook) a anatomia e 
 - Formulários: rótulo sempre visível, validação ao sair do campo, mensagem de erro ao lado do campo e acionável, foco vai para o primeiro erro.
 - Feedback: <PREENCHER: quando usar toast, banner, inline, modal>. Ação destrutiva pede confirmação ou desfazer.
 - Carregamento: <PREENCHER: skeleton | spinner | barra, e a partir de quantos ms>
+- Contas (Ajustes, D07): a lista de contas fica no topo de cada aba de serviço. Adicionar e remover mexem no rascunho e só valem no Salvar; remover pede confirmação ("Remover conta?"). O token nunca volta para o campo: depois de salvo, o campo fica vazio e a lista mostra o estado. Rótulo livre por conta, com "Pessoal" como padrão da conta migrada.
 - Estado vazio: explica o que é a área e oferece a próxima ação.
 - Estado de erro: diz o que houve, o que fazer e permite tentar de novo.
 - Navegação: <PREENCHER: estrutura, profundidade máxima, onde fica a ação principal>

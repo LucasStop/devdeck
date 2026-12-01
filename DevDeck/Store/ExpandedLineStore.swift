@@ -85,19 +85,25 @@ final class ExpandedLineStore {
         guard inProgress || readsFailure else { return }
         eventsReadFor = deployment.id
 
-        guard let token = try? keychain.read(for: .vercel) else { return }
+        guard let accountId = deployment.accountId, let token = token(for: accountId) else { return }
         let events = try? await vercel.fetchBuildEvents(
             deploymentId: deployment.id,
             token: token,
-            teamId: settings.vercelTeamId
+            teamId: settings.selection(for: accountId).teamId
         )
         guard expanded == .deployment(id: deployment.id) else { return }
         buildStages = events.flatMap(BuildLogParser.stages(from:))
     }
 
+    /// Token da conta que trouxe a linha. nil se a conta não tem token (ou saiu dos Ajustes).
+    private func token(for accountId: UUID?) -> String? {
+        guard let accountId, let account = settings.account(id: accountId) else { return nil }
+        return try? keychain.read(for: account.keychainAccount)
+    }
+
     private func loadChecks(_ pullRequest: PullRequest) async {
         let key = LineKey.pullRequest(id: pullRequest.id)
-        guard let token = try? keychain.read(for: .github) else {
+        guard let token = token(for: pullRequest.accountId) else {
             checks = .notConfigured
             return
         }

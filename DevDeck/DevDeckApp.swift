@@ -11,6 +11,8 @@ struct DevDeckApp: App {
         let vercel = VercelClient()
         let github = GitHubClient()
         let settings = SettingsStore(preferences: UserDefaults.standard)
+        // Primeira abertura com contas: token e seleções de antes viram a conta "Pessoal". Se o Keychain falhar, tenta de novo.
+        try? AccountMigration(settings: settings, keychain: keychain).runIfNeeded()
         let store = StatusStore(
             keychain: keychain,
             vercel: vercel,

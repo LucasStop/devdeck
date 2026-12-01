@@ -2,84 +2,15 @@
 import Foundation
 import Testing
 
+/// Contas, tokens e gravação dos Ajustes (D07). Seleção e listas estão em `SettingsViewModelSelectionTests`.
 @MainActor
-@Suite("SettingsViewModel")
+@Suite("SettingsViewModel: contas e tokens")
 struct SettingsViewModelTests {
-    private static let vercelProjects = [
-        VercelProject(id: "prj_site", name: "site-pucpr"),
-        VercelProject(id: "prj_api", name: "api-pucpr")
-    ]
-
-    private static let repositories = [
-        GitHubRepository(id: 1, fullName: "LucasStop/devdeck"),
-        GitHubRepository(id: 2, fullName: "LucasStop/ong-painel")
-    ]
-
-    private static let organizations = [
-        GitHubOrganization(id: 10, login: "oparceiro"),
-        GitHubOrganization(id: 11, login: "pucpr-labs"),
-        GitHubOrganization(id: 12, login: "adote-um-vira-lata")
-    ]
-
-    private struct Harness {
-        let model: SettingsViewModel
-        let keychain: FakeKeychainStore
-        let settings: SettingsStore
-        let preferences: MemoryPreferences
-        let loginItem: FakeLoginItem
-        let saves: SaveCounter
-    }
-
-    @MainActor
-    final class SaveCounter {
-        var count = 0
-    }
-
-    private static func makeHarness(
-        tokens: [KeychainAccount: String] = [.vercel: "vercel-secret-token"],
-        monitored: Set<String> = [],
-        repositories monitoredRepositories: Set<String> = [],
-        organizationsError: (any Error)? = nil
-    ) -> Harness {
-        let keychain = FakeKeychainStore(tokens)
-        let preferences = MemoryPreferences()
-        let loginItem = FakeLoginItem()
-        let settings = makeSettings(
-            monitored: monitored,
-            repositories: monitoredRepositories,
-            preferences: preferences,
-            loginItem: loginItem
-        )
-        let saves = SaveCounter()
-        let model = SettingsViewModel(
-            keychain: keychain,
-            settings: settings,
-            vercel: FakeVercelClient(
-                teams: [VercelTeam(id: "team_x", name: "Time da empresa")],
-                projects: vercelProjects
-            ),
-            github: FakeGitHubClient(
-                repositories: repositories,
-                organizations: organizations,
-                organizationsError: organizationsError
-            ),
-            onSaved: { saves.count += 1 }
-        )
-        return Harness(
-            model: model,
-            keychain: keychain,
-            settings: settings,
-            preferences: preferences,
-            loginItem: loginItem,
-            saves: saves
-        )
-    }
-
     @Test("Token vai só para o Keychain: não aparece nas preferências e o campo volta vazio")
     func tokenStaysOutOfPreferences() async throws {
-        let harness = Self.makeHarness(tokens: [:])
-        harness.model.vercelDraft = "vercel-secret-token"
-        harness.model.githubDraft = "github-secret-token"
+        let harness = SettingsHarness.make(tokens: [:])
+        harness.model.setTokenDraft("vercel-secret-token", for: TestAccounts.vercel.id)
+        harness.model.setTokenDraft("github-secret-token", for: TestAccounts.github.id)
 
         await harness.model.save()
 
@@ -87,24 +18,132 @@ struct SettingsViewModelTests {
         #expect(try harness.keychain.read(for: .github) == "github-secret-token")
         let stored = harness.preferences.values.values.map { String(describing: $0) }
         #expect(stored.allSatisfy { !$0.contains("secret-token") })
-        #expect(harness.model.vercelDraft.isEmpty)
-        #expect(harness.model.githubDraft.isEmpty)
-        #expect(harness.model.savedTokens == [.vercel, .github])
+        #expect(harness.model.tokenDraft(for: TestAccounts.vercel.id).isEmpty)
+        #expect(harness.model.tokenState(for: TestAccounts.vercel.id) == .saved)
+        #expect(harness.model.tokenState(for: TestAccounts.github.id) == .saved)
     }
 
     @Test("Campo de token vazio não apaga o token já salvo")
     func emptyDraftKeepsSavedToken() async throws {
-        let harness = Self.makeHarness()
+        let harness = SettingsHarness.make()
 
         await harness.model.save()
 
         #expect(try harness.keychain.read(for: .vercel) == "vercel-secret-token")
-        #expect(harness.model.savedTokens == [.vercel])
+        #expect(harness.model.tokenState(for: TestAccounts.vercel.id) == .saved)
+    }
+
+    @Test("Login da conta é preenchido ao salvar o token (GET /user ou /v2/user)")
+    func loginResolvedAfterSave() async throws {
+        let unresolved = Account(id: TestAccounts.vercel.id, service: .vercel, label: "Pessoal", login: nil)
+        let harness = SettingsHarness.make(tokens: [:], accounts: [TestAccounts.github, unresolved])
+        harness.model.setTokenDraft("vercel-secret-token", for: unresolved.id)
+
+        await harness.model.save()
+
+        let saved = try #require(harness.settings.account(id: unresolved.id))
+        #expect(saved.login == "lucas")
+        #expect(saved.displayName == "lucas")
+    }
+
+    @Test("Token que não valida: a conta mostra token inválido e mantém o rótulo e o login anterior")
+    func invalidTokenMarksAccount() async throws {
+        let harness = SettingsHarness.make(
+            tokens: [:],
+            github: SettingsHarness.makeGitHub(logins: [:])
+        )
+        harness.model.setTokenDraft("token-ruim", for: TestAccounts.github.id)
+
+        await harness.model.save()
+
+        #expect(harness.model.tokenState(for: TestAccounts.github.id) == .invalid)
+        let stored = try #require(harness.settings.account(id: TestAccounts.github.id))
+        #expect(stored.label == "Pessoal")
+        #expect(stored.login == "lucas")
+    }
+
+    @Test("Adicionar conta é rascunho até Salvar; ao salvar, token e conta vão para o Keychain e para as preferências")
+    func addAccountIsDraftUntilSave() async throws {
+        let harness = SettingsHarness.make(
+            github: SettingsHarness.makeGitHub(logins: ["work-token": "empresa-x"])
+        )
+
+        await harness.model.addAccount(.github)
+        let newAccount = try #require(harness.model.accounts(for: .github).last)
+        #expect(harness.model.selectedAccount(for: .github)?.id == newAccount.id)
+        #expect(harness.settings.accounts(for: .github).count == 1)
+
+        harness.model.setTokenDraft("work-token", for: newAccount.id)
+        await harness.model.save()
+
+        #expect(try harness.keychain.read(for: newAccount.keychainAccount) == "work-token")
+        #expect(harness.settings.accounts(for: .github).count == 2)
+        #expect(harness.settings.account(id: newAccount.id)?.login == "empresa-x")
+        #expect(harness.model.tokenState(for: newAccount.id) == .saved)
+    }
+
+    @Test("Remover conta é rascunho até Salvar; ao salvar, token e seleção saem do Keychain e das preferências")
+    func removeAccountDeletesTokenAndSelectionOnSave() async throws {
+        let workToken = KeychainAccount.token(for: TestAccounts.workGitHub)
+        let harness = SettingsHarness.make(
+            tokens: [workToken: "work-token"],
+            accounts: [TestAccounts.github, TestAccounts.workGitHub]
+        )
+        harness.settings.setSelection(
+            AccountSelection(repositories: ["empresa-x/api"]),
+            for: TestAccounts.workGitHub.id
+        )
+        await harness.model.reload()
+
+        await harness.model.removeAccount(TestAccounts.workGitHub.id)
+        #expect(harness.model.accounts(for: .github).map(\.id) == [TestAccounts.github.id])
+        #expect(try harness.keychain.read(for: workToken) == "work-token")
+        #expect(harness.settings.accounts.count == 2)
+
+        await harness.model.save()
+
+        #expect(try harness.keychain.read(for: workToken) == nil)
+        #expect(harness.settings.account(id: TestAccounts.workGitHub.id) == nil)
+        #expect(harness.settings.selection(for: TestAccounts.workGitHub.id) == AccountSelection())
+        #expect(harness.settings.accounts(for: .github).map(\.id) == [TestAccounts.github.id])
+    }
+
+    @Test("Remover a conta selecionada seleciona a próxima do mesmo serviço")
+    func removingSelectedAccountSelectsNext() async {
+        let harness = SettingsHarness.make(accounts: [TestAccounts.github, TestAccounts.workGitHub])
+        await harness.model.reload()
+        #expect(harness.model.selectedAccount(for: .github)?.id == TestAccounts.github.id)
+
+        await harness.model.removeAccount(TestAccounts.github.id)
+
+        #expect(harness.model.selectedAccount(for: .github)?.id == TestAccounts.workGitHub.id)
+    }
+
+    @Test("Remover conta sem salvar volta ao reabrir a tela")
+    func removeIsDiscardedOnReopen() async {
+        let harness = SettingsHarness.make(accounts: [TestAccounts.github, TestAccounts.workGitHub])
+        await harness.model.reload()
+
+        await harness.model.removeAccount(TestAccounts.workGitHub.id)
+        await harness.model.reload()
+
+        #expect(harness.model.accounts(for: .github).count == 2)
+    }
+
+    @Test("Rótulo editado persiste ao salvar")
+    func labelPersists() async throws {
+        let harness = SettingsHarness.make()
+        await harness.model.reload()
+
+        harness.model.setLabel("Trabalho", for: TestAccounts.github.id)
+        await harness.model.save()
+
+        #expect(try #require(harness.settings.account(id: TestAccounts.github.id)).label == "Trabalho")
     }
 
     @Test("Salvar grava preferências, avisa a tela e reinicia o polling pelo callback")
     func savePersistsAndNotifies() async {
-        let harness = Self.makeHarness()
+        let harness = SettingsHarness.make()
         harness.model.intervalSeconds = 120
         harness.model.notifyOnFailure = false
         harness.model.launchAtLogin = true
@@ -118,193 +157,14 @@ struct SettingsViewModelTests {
         #expect(harness.saves.count == 1)
     }
 
-    @Test("Lista de projetos carrega da Vercel depois de salvar o token")
-    func reloadLoadsProjects() async {
-        let harness = Self.makeHarness()
-
-        await harness.model.reload()
-
-        #expect(harness.model.projects.map(\.id) == ["prj_site", "prj_api"])
-        #expect(harness.model.projectsMessage == nil)
-    }
-
-    @Test("Sem token da Vercel, a lista pede o token em vez de chamar a API")
-    func withoutVercelTokenAsksForIt() async {
-        let harness = Self.makeHarness(tokens: [:])
-
-        await harness.model.reload()
-
-        #expect(harness.model.projects.isEmpty)
-        #expect(harness.model.projectsMessage == "Salve o token da Vercel para escolher os projetos.")
-    }
-
-    @Test("Tudo desmarcado por padrão: nenhum projeto nem repositório vem marcado")
-    func nothingCheckedByDefault() async {
-        let harness = Self.makeHarness(tokens: [.vercel: "v", .github: "g"])
-
-        await harness.model.reload()
-
-        #expect(harness.model.monitoredProjectDraft.isEmpty)
-        #expect(harness.model.monitoredRepositoryDraft.isEmpty)
-        #expect(harness.model.checkedProjectCount == 0)
-        #expect(harness.model.checkedRepositoryCount == 0)
-        #expect(harness.model.projects.count == 2)
-        #expect(harness.model.repositories.count == 2)
-    }
-
-    @Test("Marcar e desmarcar projeto só mexe na seleção")
-    func togglingProjectOnlyChangesSelection() async {
-        let harness = Self.makeHarness()
-        await harness.model.reload()
-
-        harness.model.toggleProject("prj_api")
-        #expect(harness.model.isProjectMonitored("prj_api"))
-        #expect(harness.model.checkedProjectCount == 1)
-
-        harness.model.toggleProject("prj_api")
-        #expect(harness.model.isProjectMonitored("prj_api") == false)
-        #expect(harness.model.checkedProjectCount == 0)
-    }
-
-    @Test("Dá para desmarcar o último projeto e salvar com nada marcado")
-    func canUncheckLastProject() async {
-        let harness = Self.makeHarness(monitored: ["prj_site"])
-        await harness.model.reload()
-
-        harness.model.toggleProject("prj_site")
-        await harness.model.save()
-
-        #expect(harness.settings.monitoredProjectIds.isEmpty)
-    }
-
-    @Test("Seleção salva é restaurada ao reabrir a tela; rascunho não salvo é descartado")
-    func reopeningDiscardsUnsavedDrafts() async {
-        let harness = Self.makeHarness(monitored: ["prj_site"])
+    @Test("Reabrir a tela descarta rascunhos de intervalo não salvos")
+    func reopeningDiscardsIntervalDraft() async {
+        let harness = SettingsHarness.make()
         await harness.model.reload()
         harness.model.intervalSeconds = 300
-        harness.model.toggleProject("prj_api")
 
         await harness.model.reload()
 
-        #expect(harness.model.monitoredProjectDraft == ["prj_site"])
         #expect(harness.model.intervalSeconds == 60)
-    }
-
-    @Test("Escolher o time salva o teamId e volta ao reabrir a tela")
-    func teamChoicePersists() async {
-        let harness = Self.makeHarness()
-        await harness.model.reload()
-        #expect(harness.model.teams.map(\.id) == ["team_x"])
-        #expect(harness.model.teamDraft == nil)
-
-        harness.model.teamDraft = "team_x"
-        await harness.model.save()
-
-        #expect(harness.settings.vercelTeamId == "team_x")
-        await harness.model.reload()
-        #expect(harness.model.teamDraft == "team_x")
-    }
-
-    @Test("Busca de Ajustes filtra projetos e repositórios sem diferenciar maiúscula")
-    func settingsSearchFiltersEachList() async {
-        let harness = Self.makeHarness(tokens: [.vercel: "v", .github: "g"])
-        await harness.model.reload()
-
-        harness.model.projectSearch = "API"
-        harness.model.repositorySearch = "painel"
-
-        #expect(harness.model.filteredProjects.map(\.name) == ["api-pucpr"])
-        #expect(harness.model.filteredRepositories.map(\.fullName) == ["LucasStop/ong-painel"])
-    }
-
-    @Test("Marcar e desmarcar todos atua só sobre o resultado da busca")
-    func bulkToggleRespectsSearch() async {
-        let harness = Self.makeHarness(tokens: [.vercel: "v", .github: "g"])
-        await harness.model.reload()
-
-        harness.model.projectSearch = "API"
-        harness.model.setFilteredProjects(checked: true)
-        #expect(harness.model.checkedProjectCount == 1)
-        #expect(harness.model.isProjectMonitored(harness.model.filteredProjects[0].id))
-
-        harness.model.projectSearch = ""
-        harness.model.setFilteredProjects(checked: true)
-        #expect(harness.model.checkedProjectCount == harness.model.projects.count)
-        harness.model.setFilteredProjects(checked: false)
-        #expect(harness.model.checkedProjectCount == 0)
-
-        harness.model.setFilteredRepositories(checked: true)
-        #expect(harness.model.checkedRepositoryCount == harness.model.repositories.count)
-    }
-
-    @Test("Contagem de repositórios marcados conta só o que está carregado")
-    func checkedRepositoryCountUsesLoadedList() async {
-        let harness = Self.makeHarness(
-            tokens: [.vercel: "v", .github: "g"],
-            repositories: ["LucasStop/devdeck", "LucasStop/removido"]
-        )
-        await harness.model.reload()
-
-        #expect(harness.model.checkedRepositoryCount == 1)
-        #expect(harness.model.repositories.count == 2)
-    }
-
-    @Test("Sem token do GitHub, a lista de repositórios pede o token")
-    func withoutGitHubTokenAsksForIt() async {
-        let harness = Self.makeHarness()
-
-        await harness.model.reload()
-
-        #expect(harness.model.repositories.isEmpty)
-        #expect(harness.model.repositoriesMessage == "Salve o token do GitHub para escolher os repositórios.")
-    }
-
-    @Test("Organizações carregam todas desmarcadas e a contagem mostra N de M")
-    func organizationsStartUnchecked() async {
-        let harness = Self.makeHarness(tokens: [.vercel: "v", .github: "g"])
-
-        await harness.model.reload()
-
-        #expect(harness.model.organizations.map(\.login) == ["oparceiro", "pucpr-labs", "adote-um-vira-lata"])
-        #expect(harness.model.monitoredOrganizationDraft.isEmpty)
-        #expect(harness.model.checkedOrganizationCount == 0)
-        #expect(harness.settings.monitoredOrganizations.isEmpty)
-
-        harness.model.toggleOrganization("pucpr-labs")
-        #expect(harness.model.isOrganizationMonitored("pucpr-labs"))
-        #expect(harness.model.checkedOrganizationCount == 1)
-
-        harness.model.toggleOrganization("pucpr-labs")
-        #expect(harness.model.isOrganizationMonitored("pucpr-labs") == false)
-        #expect(harness.model.checkedOrganizationCount == 0)
-    }
-
-    @Test("Organização marcada e salva persiste e volta ao reabrir a tela")
-    func organizationChoicePersists() async {
-        let harness = Self.makeHarness(tokens: [.vercel: "v", .github: "g"])
-        await harness.model.reload()
-
-        harness.model.toggleOrganization("oparceiro")
-        await harness.model.save()
-
-        #expect(harness.settings.monitoredOrganizations == ["oparceiro"])
-        await harness.model.reload()
-        #expect(harness.model.isOrganizationMonitored("oparceiro"))
-        #expect(harness.model.checkedOrganizationCount == 1)
-    }
-
-    @Test("Erro ao listar organizações vira mensagem na seção e não derruba repositórios")
-    func organizationListingErrorStaysInItsSection() async {
-        let harness = Self.makeHarness(
-            tokens: [.vercel: "v", .github: "g"],
-            organizationsError: APIError.forbidden
-        )
-
-        await harness.model.reload()
-
-        #expect(harness.model.organizations.isEmpty)
-        #expect(harness.model.organizationsMessage != nil)
-        #expect(harness.model.repositoriesMessage == nil)
-        #expect(harness.model.repositories.count == 2)
     }
 }

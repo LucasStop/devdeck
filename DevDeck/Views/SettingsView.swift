@@ -1,10 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Tela de Ajustes (D04 v2): abas Geral, GitHub e Vercel. Tokens nunca são exibidos depois de salvos:
-/// o campo volta vazio e mostra só "salvo".
+/// Tela de Ajustes (D04 v2, D07): abas Geral, GitHub e Vercel. Cada aba de serviço começa pela lista de contas.
+/// Tokens nunca são exibidos depois de salvos: o campo volta vazio e mostra só o estado.
+/// Abas e blocos de cada serviço ficam em `SettingsGitHubTab`, `SettingsVercelTab` e `SettingsAccounts`.
 struct SettingsView: View {
     @Bindable var model: SettingsViewModel
+    /// Conta que o usuário pediu para remover. Só sai do rascunho após a confirmação; o `Salvar` grava.
+    @State var pendingRemoval: Account?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -35,9 +38,20 @@ struct SettingsView: View {
         .padding(20)
         .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 720)
         .task { await model.reload() }
+        .confirmationDialog(
+            "Remover conta?",
+            isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),
+            presenting: pendingRemoval
+        ) { account in
+            Button("Remover \(account.displayName)", role: .destructive) {
+                Task { await model.removeAccount(account.id) }
+            }
+        } message: { account in
+            Text("O token e as seleções de \(account.displayName) saem ao clicar em Salvar.")
+        }
     }
 
-    // MARK: - Abas
+    // MARK: - Aba Geral
 
     private var generalTab: some View {
         Form {
@@ -62,121 +76,9 @@ struct SettingsView: View {
         .formStyle(.grouped)
     }
 
-    private var githubTab: some View {
-        Form {
-            Section {
-                tokenRow("Token do GitHub", account: .github, draft: $model.githubDraft)
-                helpText("Crie um token classic em [github.com/settings/tokens](https://github.com/settings/tokens) "
-                    + "com os escopos repo e read:org. O fine-grained só enxerga uma conta ou organização por token.")
-            } header: {
-                Text("Token (fica só no Keychain)")
-            }
+    // MARK: - Blocos compartilhados
 
-            organizationsSection
-
-            Section {
-                searchField("Buscar repositório", text: $model.repositorySearch)
-                if model.isLoadingRepositories {
-                    loadingRow("Carregando repositórios…")
-                } else if let message = model.repositoriesMessage, model.repositories.isEmpty {
-                    helpText(message)
-                } else {
-                    bulkButtons { model.setFilteredRepositories(checked: $0) }
-                    checkList(
-                        model.filteredRepositories,
-                        label: \.fullName,
-                        isChecked: { model.isRepositoryMonitored($0.fullName) },
-                        onToggle: { model.toggleRepository($0.fullName) }
-                    )
-                    if model.checkedRepositoryCount == 0 {
-                        helpText("Nenhum marcado: o popover não mostra PRs.")
-                    }
-                }
-            } header: {
-                countHeader(
-                    "Repositórios monitorados",
-                    checked: model.checkedRepositoryCount,
-                    total: model.repositories.count
-                )
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    private var vercelTab: some View {
-        Form {
-            Section {
-                tokenRow("Token da Vercel", account: .vercel, draft: $model.vercelDraft)
-                helpText("Crie em [vercel.com/account/tokens](https://vercel.com/account/tokens) "
-                    + "com o escopo no time que você quer monitorar.")
-            } header: {
-                Text("Token (fica só no Keychain)")
-            }
-
-            Section {
-                Picker("Time", selection: $model.teamDraft) {
-                    Text("Pessoal").tag(String?.none)
-                    ForEach(model.teams) { team in
-                        Text(team.name).tag(String?.some(team.id))
-                    }
-                }
-                .onChange(of: model.teamDraft) { _, _ in
-                    Task { await model.loadProjects() }
-                }
-                if let message = model.teamsMessage {
-                    helpText(message)
-                }
-            } header: {
-                Text("Time")
-            }
-
-            Section {
-                searchField("Buscar projeto", text: $model.projectSearch)
-                if model.isLoadingProjects {
-                    loadingRow("Carregando projetos…")
-                } else if let message = model.projectsMessage, model.projects.isEmpty {
-                    helpText(message)
-                } else {
-                    bulkButtons { model.setFilteredProjects(checked: $0) }
-                    checkList(
-                        model.filteredProjects,
-                        label: \.name,
-                        isChecked: { model.isProjectMonitored($0.id) },
-                        onToggle: { model.toggleProject($0.id) }
-                    )
-                    if model.checkedProjectCount == 0 {
-                        helpText("Nenhum marcado: o popover não mostra deploys.")
-                    }
-                }
-            } header: {
-                countHeader(
-                    "Projetos monitorados",
-                    checked: model.checkedProjectCount,
-                    total: model.projects.count
-                )
-            }
-        }
-        .formStyle(.grouped)
-    }
-
-    // MARK: - Blocos
-
-    private func tokenRow(_ title: String, account: KeychainAccount, draft: Binding<String>) -> some View {
-        let saved = model.savedTokens.contains(account)
-        return LabeledContent(title) {
-            HStack(spacing: 8) {
-                SecureField(saved ? "••••••••" : "Cole o token", text: draft)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 200)
-                    .accessibilityLabel(title)
-                Text(saved ? "✓ salvo" : "não configurado")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func searchField(_ prompt: String, text: Binding<String>) -> some View {
+    func searchField(_ prompt: String, text: Binding<String>) -> some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
@@ -194,7 +96,7 @@ struct SettingsView: View {
 
     /// Lista rolável com checkbox por item, mínimo 180 pt e sem altura fixa: cresce com a janela.
     /// Marcar e desmarcar é livre: nada é obrigatório.
-    private func checkList<Item: Identifiable>(
+    func checkList<Item: Identifiable>(
         _ items: [Item],
         label: KeyPath<Item, String>,
         isChecked: @escaping (Item) -> Bool,
@@ -217,7 +119,7 @@ struct SettingsView: View {
     }
 
     /// Atua só sobre o que a busca está mostrando.
-    private func bulkButtons(_ apply: @escaping (Bool) -> Void) -> some View {
+    func bulkButtons(_ apply: @escaping (Bool) -> Void) -> some View {
         HStack {
             Button("Marcar todos") { apply(true) }
             Button("Desmarcar todos") { apply(false) }
