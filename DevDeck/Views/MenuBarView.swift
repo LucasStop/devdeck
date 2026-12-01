@@ -21,6 +21,14 @@ struct MenuBarView: View {
         .onChange(of: tab) { _, _ in query = "" }
         // App de menu bar (LSUIElement) não fica ativo sozinho: sem isso o campo de busca não recebe teclado.
         .onAppear { NSApplication.shared.activate() }
+        // Ao vivo: atualiza ao abrir e a cada 15 s enquanto o popover está aberto (app ativo), os dois contadores juntos.
+        .task {
+            if !store.isRefreshing { await store.refresh() }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                if NSApplication.shared.isActive, !store.isRefreshing { await store.refresh() }
+            }
+        }
     }
 
     @ViewBuilder
