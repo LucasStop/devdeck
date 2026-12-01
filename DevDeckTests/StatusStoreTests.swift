@@ -6,14 +6,43 @@ import Testing
 private func makeStore(
     tokens: [KeychainAccount: String],
     vercel: FakeVercelClient = FakeVercelClient(),
-    github: FakeGitHubClient = FakeGitHubClient()
+    github: FakeGitHubClient = FakeGitHubClient(),
+    settings: SettingsStore = makeSettings()
 ) -> StatusStore {
-    StatusStore(keychain: FakeKeychainStore(tokens), vercel: vercel, github: github)
+    StatusStore(keychain: FakeKeychainStore(tokens), vercel: vercel, github: github, settings: settings)
 }
 
 @Suite("StatusStore")
 struct StatusStoreTests {
     private static let bothTokens: [KeychainAccount: String] = [.vercel: "vercel-test", .github: "github-test"]
+
+    @Test("Só consulta deploys dos projetos monitorados")
+    @MainActor
+    func filtersToMonitoredProjects() async throws {
+        let api = VercelProject(id: "prj_api", name: "api-pucpr")
+        let store = makeStore(
+            tokens: Self.bothTokens,
+            vercel: FakeVercelClient(
+                projects: [project, api],
+                deploymentsByProject: [
+                    project.id: [try makeDeployment(id: "d1", state: .ready, createdAt: 100)],
+                    api.id: [try makeDeployment(
+                        id: "d2",
+                        state: .error,
+                        createdAt: 100,
+                        projectId: api.id,
+                        projectName: api.name
+                    )]
+                ]
+            ),
+            settings: makeSettings(monitored: [api.id])
+        )
+
+        await store.refresh()
+
+        #expect(store.deployments.map(\.id) == ["d2"])
+        #expect(store.status == .failed)
+    }
 
     @Test("Verde quando o deploy mais recente de cada projeto está pronto")
     @MainActor

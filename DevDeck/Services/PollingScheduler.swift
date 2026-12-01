@@ -4,7 +4,7 @@ import Foundation
 final class PollingScheduler {
     nonisolated static let defaultInterval: Duration = .seconds(60)
 
-    private let interval: Duration
+    private var interval: Duration
     private let clock: any Clock<Duration>
     private let action: @MainActor @Sendable () async -> Void
     private var task: Task<Void, Never>?
@@ -31,6 +31,12 @@ final class PollingScheduler {
                 try? await clock.sleep(for: interval)
             }
         }
+    }
+
+    /// Troca o intervalo. Se já estiver rodando, reinicia o ciclo: a ação roda agora e segue no novo intervalo.
+    func setInterval(_ newInterval: Duration) {
+        interval = newInterval
+        if task != nil { start() }
     }
 
     func stop() {
