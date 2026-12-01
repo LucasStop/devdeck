@@ -28,7 +28,7 @@ struct VercelClientTests {
         }
 
         let client = VercelClient(apiClient: APIClient(httpClient: session))
-        let projects = try await client.fetchProjects(token: "test-vercel-token")
+        let projects = try await client.fetchProjects(token: "test-vercel-token", teamId: nil)
 
         #expect(projects == [
             VercelProject(id: "prj_web_001", name: "acme-web"),
@@ -65,6 +65,7 @@ struct VercelClientTests {
         let deployments = try await client.fetchDeployments(
             projectId: "prj_web_001",
             token: "test-vercel-token",
+            teamId: nil,
             limit: 5
         )
 
@@ -115,8 +116,55 @@ struct VercelClientTests {
 
             let client = VercelClient(apiClient: APIClient(httpClient: session))
             await #expect(throws: expected) {
-                _ = try await client.fetchProjects(token: "test-vercel-token")
+                _ = try await client.fetchProjects(token: "test-vercel-token", teamId: nil)
             }
+        }
+    }
+
+    @Test("Lista times da conta a partir de fixture")
+    func fetchesTeams() async throws {
+        let fixtureData = try FixtureLoader.load("vercel_teams")
+        let session = StubURLProtocol.makeSession { request in
+            let url = try #require(request.url)
+            #expect(url.path == "/v2/teams")
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)
+            )
+            return (response, fixtureData)
+        }
+
+        let client = VercelClient(apiClient: APIClient(httpClient: session))
+        let teams = try await client.fetchTeams(token: "test-vercel-token")
+
+        #expect(teams == [VercelTeam(id: "team_empresa_001", name: "Time da empresa")])
+    }
+
+    @Test("teamId vai como query em projetos e deploys só quando há time escolhido")
+    func teamIdOnlyWhenTeamIsChosen() async throws {
+        let projectsData = try FixtureLoader.load("vercel_projects")
+        let deploymentsData = try FixtureLoader.load("vercel_deployments")
+
+        for teamId in [nil, "team_empresa_001"] as [String?] {
+            let session = StubURLProtocol.makeSession { request in
+                let url = try #require(request.url)
+                let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+                let teamQuery = components.queryItems?.first { $0.name == "teamId" }?.value
+                #expect(teamQuery == teamId)
+                let response = try #require(
+                    HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)
+                )
+                return (response, url.path == "/v9/projects" ? projectsData : deploymentsData)
+            }
+
+            let client = VercelClient(apiClient: APIClient(httpClient: session))
+            let projects = try await client.fetchProjects(token: "test-vercel-token", teamId: teamId)
+            let deployments = try await client.fetchDeployments(
+                projectId: projects[0].id,
+                token: "test-vercel-token",
+                teamId: teamId,
+                limit: 5
+            )
+            #expect(deployments.isEmpty == false)
         }
     }
 }

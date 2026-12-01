@@ -1,8 +1,9 @@
 import Foundation
 
 protocol VercelClientProtocol: Sendable {
-    func fetchProjects(token: String) async throws -> [VercelProject]
-    func fetchDeployments(projectId: String, token: String, limit: Int) async throws -> [Deployment]
+    func fetchTeams(token: String) async throws -> [VercelTeam]
+    func fetchProjects(token: String, teamId: String?) async throws -> [VercelProject]
+    func fetchDeployments(projectId: String, token: String, teamId: String?, limit: Int) async throws -> [Deployment]
 }
 
 struct VercelClient: VercelClientProtocol, Sendable {
@@ -17,8 +18,24 @@ struct VercelClient: VercelClientProtocol, Sendable {
         self.baseURLString = baseURLString
     }
 
-    func fetchProjects(token: String) async throws -> [VercelProject] {
-        let queryItems = [URLQueryItem(name: "limit", value: "100")]
+    func fetchTeams(token: String) async throws -> [VercelTeam] {
+        let request = try makeRequest(
+            path: "/v2/teams",
+            queryItems: [URLQueryItem(name: "limit", value: "100")],
+            token: token
+        )
+        let response: TeamsResponse = try await apiClient.send(request)
+
+        return try response.teams.map { item in
+            guard !item.id.isEmpty, !item.name.isEmpty else {
+                throw APIError.decodingFailed("Vercel team missing id or name")
+            }
+            return VercelTeam(id: item.id, name: item.name)
+        }
+    }
+
+    func fetchProjects(token: String, teamId: String?) async throws -> [VercelProject] {
+        let queryItems = [URLQueryItem(name: "limit", value: "100")] + teamQueryItems(teamId)
         let request = try makeRequest(path: "/v9/projects", queryItems: queryItems, token: token)
         let response: ProjectsResponse = try await apiClient.send(request)
 
@@ -33,18 +50,24 @@ struct VercelClient: VercelClientProtocol, Sendable {
     func fetchDeployments(
         projectId: String,
         token: String,
-        limit: Int = 10
+        teamId: String?,
+        limit: Int
     ) async throws -> [Deployment] {
         let queryItems = [
             URLQueryItem(name: "projectId", value: projectId),
             URLQueryItem(name: "limit", value: String(limit))
-        ]
+        ] + teamQueryItems(teamId)
         let request = try makeRequest(path: "/v6/deployments", queryItems: queryItems, token: token)
         let response: DeploymentsResponse = try await apiClient.send(request)
 
         return try response.deployments.map { item in
             try mapDeployment(item, projectId: projectId)
         }
+    }
+
+    private func teamQueryItems(_ teamId: String?) -> [URLQueryItem] {
+        guard let teamId, !teamId.isEmpty else { return [] }
+        return [URLQueryItem(name: "teamId", value: teamId)]
     }
 
     private func makeRequest(
@@ -115,6 +138,15 @@ struct VercelClient: VercelClientProtocol, Sendable {
         }
         return url
     }
+}
+
+private struct TeamsResponse: Decodable, Sendable {
+    let teams: [TeamDTO]
+}
+
+private struct TeamDTO: Decodable, Sendable {
+    let id: String
+    let name: String
 }
 
 private struct ProjectsResponse: Decodable, Sendable {

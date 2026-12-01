@@ -1,39 +1,21 @@
 import AppKit
 import SwiftUI
 
-/// Tela de Ajustes (D04). Tokens nunca são exibidos depois de salvos: o campo volta vazio e mostra só "salvo".
+/// Tela de Ajustes (D04 v2): abas Geral, GitHub e Vercel. Tokens nunca são exibidos depois de salvos:
+/// o campo volta vazio e mostra só "salvo".
 struct SettingsView: View {
     @Bindable var model: SettingsViewModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Form {
-                Section("Tokens (ficam só no Keychain)") {
-                    tokenRow("Vercel", account: .vercel, draft: $model.vercelDraft)
-                    tokenRow("GitHub", account: .github, draft: $model.githubDraft)
-                }
-                Section("Projetos monitorados (carregados da Vercel)") {
-                    projectRows
-                }
-                Section("Geral") {
-                    LabeledContent("Intervalo de atualização") {
-                        HStack(spacing: 6) {
-                            Text("\(model.intervalSeconds) s")
-                                .monospacedDigit()
-                            Stepper(
-                                "Intervalo de atualização",
-                                value: $model.intervalSeconds,
-                                in: SettingsViewModel.intervalRange,
-                                step: SettingsViewModel.intervalStep
-                            )
-                            .labelsHidden()
-                        }
-                    }
-                    Toggle("Abrir ao iniciar sessão", isOn: $model.launchAtLogin)
-                    Toggle("Notificar quando um deploy falhar", isOn: $model.notifyOnFailure)
-                }
+            TabView {
+                generalTab
+                    .tabItem { Label("Geral", systemImage: "gearshape") }
+                githubTab
+                    .tabItem { Label("GitHub", systemImage: "chevron.left.forwardslash.chevron.right") }
+                vercelTab
+                    .tabItem { Label("Vercel", systemImage: "triangle.fill") }
             }
-            .formStyle(.grouped)
 
             if let message = model.errorMessage {
                 Text(message)
@@ -51,9 +33,130 @@ struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(width: 520)
+        .frame(width: 520, height: 520)
         .task { await model.reload() }
     }
+
+    // MARK: - Abas
+
+    private var generalTab: some View {
+        Form {
+            Section("Geral") {
+                LabeledContent("Intervalo de atualização") {
+                    HStack(spacing: 6) {
+                        Text("\(model.intervalSeconds) s")
+                            .monospacedDigit()
+                        Stepper(
+                            "Intervalo de atualização",
+                            value: $model.intervalSeconds,
+                            in: SettingsViewModel.intervalRange,
+                            step: SettingsViewModel.intervalStep
+                        )
+                        .labelsHidden()
+                    }
+                }
+                Toggle("Abrir ao iniciar sessão", isOn: $model.launchAtLogin)
+                Toggle("Notificar quando um deploy falhar", isOn: $model.notifyOnFailure)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var githubTab: some View {
+        Form {
+            Section {
+                tokenRow("Token do GitHub", account: .github, draft: $model.githubDraft)
+                helpText("Crie um token fine-grained em [github.com/settings/personal-access-tokens]"
+                    + "(https://github.com/settings/personal-access-tokens): resource owner = sua conta, "
+                    + "permissão Pull requests somente leitura.")
+            } header: {
+                Text("Token (fica só no Keychain)")
+            }
+
+            Section {
+                searchField("Buscar repositório", text: $model.repositorySearch)
+                if model.isLoadingRepositories {
+                    loadingRow("Carregando repositórios…")
+                } else if let message = model.repositoriesMessage, model.repositories.isEmpty {
+                    helpText(message)
+                } else {
+                    checkList(
+                        model.filteredRepositories,
+                        label: \.fullName,
+                        isChecked: { model.isRepositoryMonitored($0.fullName) },
+                        onToggle: { model.toggleRepository($0.fullName) }
+                    )
+                    if model.checkedRepositoryCount == 0 {
+                        helpText("Nenhum marcado: o popover não mostra PRs.")
+                    }
+                }
+            } header: {
+                countHeader(
+                    "Repositórios monitorados",
+                    checked: model.checkedRepositoryCount,
+                    total: model.repositories.count
+                )
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private var vercelTab: some View {
+        Form {
+            Section {
+                tokenRow("Token da Vercel", account: .vercel, draft: $model.vercelDraft)
+                helpText("Crie em [vercel.com/account/tokens](https://vercel.com/account/tokens) "
+                    + "com o escopo no time que você quer monitorar.")
+            } header: {
+                Text("Token (fica só no Keychain)")
+            }
+
+            Section {
+                Picker("Time", selection: $model.teamDraft) {
+                    Text("Pessoal").tag(String?.none)
+                    ForEach(model.teams) { team in
+                        Text(team.name).tag(String?.some(team.id))
+                    }
+                }
+                .onChange(of: model.teamDraft) { _, _ in
+                    Task { await model.loadProjects() }
+                }
+                if let message = model.teamsMessage {
+                    helpText(message)
+                }
+            } header: {
+                Text("Time")
+            }
+
+            Section {
+                searchField("Buscar projeto", text: $model.projectSearch)
+                if model.isLoadingProjects {
+                    loadingRow("Carregando projetos…")
+                } else if let message = model.projectsMessage, model.projects.isEmpty {
+                    helpText(message)
+                } else {
+                    checkList(
+                        model.filteredProjects,
+                        label: \.name,
+                        isChecked: { model.isProjectMonitored($0.id) },
+                        onToggle: { model.toggleProject($0.id) }
+                    )
+                    if model.checkedProjectCount == 0 {
+                        helpText("Nenhum marcado: o popover não mostra deploys.")
+                    }
+                }
+            } header: {
+                countHeader(
+                    "Projetos monitorados",
+                    checked: model.checkedProjectCount,
+                    total: model.projects.count
+                )
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    // MARK: - Blocos
 
     private func tokenRow(_ title: String, account: KeychainAccount, draft: Binding<String>) -> some View {
         let saved = model.savedTokens.contains(account)
@@ -62,7 +165,7 @@ struct SettingsView: View {
                 SecureField(saved ? "••••••••" : "Cole o token", text: draft)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 200)
-                    .accessibilityLabel("Token da \(title)")
+                    .accessibilityLabel(title)
                 Text(saved ? "✓ salvo" : "não configurado")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -70,30 +173,70 @@ struct SettingsView: View {
         }
     }
 
-    @ViewBuilder
-    private var projectRows: some View {
-        if model.isLoadingProjects {
-            HStack(spacing: 8) {
-                ProgressView()
-                    .controlSize(.small)
-                Text("Carregando projetos…")
-                    .foregroundStyle(.secondary)
-            }
-        } else if let message = model.projectsMessage, model.projects.isEmpty {
-            Text(message)
-                .font(.caption)
+    private func searchField(_ prompt: String, text: Binding<String>) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
                 .foregroundStyle(.secondary)
-        } else {
-            ForEach(model.projects) { project in
-                Toggle(project.name, isOn: Binding(
-                    get: { model.isMonitored(project.id) },
-                    set: { _ in model.toggleProject(project.id) }
-                ))
-                .toggleStyle(.checkbox)
-                .disabled(model.isMonitored(project.id) && model.checkedCount == 1)
+                .accessibilityHidden(true)
+            TextField(prompt, text: text)
+                .textFieldStyle(.plain)
+                .accessibilityLabel(prompt)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    /// Lista rolável de altura fixa com checkbox por item. Marcar e desmarcar é livre: nada é obrigatório.
+    private func checkList<Item: Identifiable>(
+        _ items: [Item],
+        label: KeyPath<Item, String>,
+        isChecked: @escaping (Item) -> Bool,
+        onToggle: @escaping (Item) -> Void
+    ) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 4) {
+                ForEach(items) { item in
+                    Toggle(item[keyPath: label], isOn: Binding(
+                        get: { isChecked(item) },
+                        set: { _ in onToggle(item) }
+                    ))
+                    .toggleStyle(.checkbox)
+                }
             }
+            .padding(8)
+        }
+        .frame(height: 180)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func countHeader(_ title: String, checked: Int, total: Int) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text("\(checked) de \(total) marcados")
+                .monospacedDigit()
         }
     }
+
+    private func loadingRow(_ text: String) -> some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .controlSize(.small)
+            Text(text)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Texto de apoio com link. Markdown do próprio código, sem entrada do usuário.
+    private func helpText(_ markdown: String) -> some View {
+        let text = (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
+        return Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    // MARK: - Ações
 
     private func save() {
         Task {

@@ -5,7 +5,7 @@ import Testing
 @MainActor
 @Suite("SettingsStore")
 struct SettingsStoreTests {
-    @Test("Padrões: intervalo 60 s, notificação ligada, abrir no login desligado, todos os projetos")
+    @Test("Padrões: intervalo 60 s, notificação ligada, abrir no login desligado, nada marcado, conta pessoal")
     func defaults() {
         let settings = makeSettings()
 
@@ -14,6 +14,8 @@ struct SettingsStoreTests {
         #expect(settings.notifyOnFailure)
         #expect(settings.launchAtLogin == false)
         #expect(settings.monitoredProjectIds.isEmpty)
+        #expect(settings.monitoredRepositories.isEmpty)
+        #expect(settings.vercelTeamId == nil)
     }
 
     @Test("Preferências persistem entre instâncias (simula reinício)")
@@ -54,5 +56,20 @@ struct SettingsStoreTests {
             try settings.setLaunchAtLogin(true)
         }
         #expect(settings.launchAtLogin == false)
+    }
+
+    @Test("Repositórios marcados e time persistem entre instâncias; time nil volta a conta pessoal")
+    func repositoriesAndTeamSurviveRestart() {
+        let preferences = MemoryPreferences()
+        let first = makeSettings(preferences: preferences)
+        first.monitoredRepositories = ["LucasStop/devdeck"]
+        first.vercelTeamId = "team_x"
+
+        let restarted = SettingsStore(preferences: preferences, loginItem: FakeLoginItem())
+        #expect(restarted.monitoredRepositories == ["LucasStop/devdeck"])
+        #expect(restarted.vercelTeamId == "team_x")
+
+        first.vercelTeamId = nil
+        #expect(SettingsStore(preferences: preferences, loginItem: FakeLoginItem()).vercelTeamId == nil)
     }
 }

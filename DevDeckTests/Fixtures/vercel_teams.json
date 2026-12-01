@@ -1,0 +1,9 @@
+{
+  "teams": [
+    {
+      "id": "team_empresa_001",
+      "name": "Time da empresa",
+      "slug": "empresa"
+    }
+  ]
+}

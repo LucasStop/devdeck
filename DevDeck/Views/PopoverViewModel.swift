@@ -77,16 +77,25 @@ enum SourceFailureMessage {
     }
 }
 
+/// Aba do popover. A busca e a lista são de uma aba só.
+enum PopoverTab: Hashable, CaseIterable, Sendable {
+    case vercel
+    case github
+}
+
 enum SourceSection<Row: Equatable & Sendable>: Equatable, Sendable {
     case notConfigured
+    case nothingMarked
     case failed(message: String)
     case empty
+    case noMatch
     case rows([Row])
 }
 
 struct DeploymentRow: Identifiable, Equatable, Sendable {
     let id: String
     let projectName: String
+    let branch: String
     let detail: String
     let symbolName: String
     let tone: DeploymentTone
@@ -97,6 +106,7 @@ struct DeploymentRow: Identifiable, Equatable, Sendable {
 struct PullRequestRow: Identifiable, Equatable, Sendable {
     let id: Int
     let title: String
+    let repository: String
     let detail: String
     let timeLabel: String
     let url: URL
@@ -121,7 +131,14 @@ final class PopoverViewModel {
 
     var isRefreshing: Bool { store.isRefreshing }
 
-    var deploymentSection: SourceSection<DeploymentRow> {
+    /// Contagem da aba (sem busca): deploys mais recentes dos projetos marcados.
+    var deploymentCount: Int { Self.deploymentRows(store.deployments, now: now).count }
+
+    /// Contagem da aba (sem busca): PRs dos repositórios marcados.
+    var pullRequestCount: Int { Self.pullRequestRows(store.pullRequests, now: now).count }
+
+    func deploymentSection(matching query: String) -> SourceSection<DeploymentRow> {
+        if store.markedProjectCount == 0, !store.deploymentsOutcome.isNotConfigured { return .nothingMarked }
         switch store.deploymentsOutcome {
         case .notConfigured:
             return .notConfigured
@@ -132,12 +149,16 @@ final class PopoverViewModel {
                 error: error
             ))
         case let .loaded(deployments):
-            if deployments.isEmpty { return .empty }
-            return .rows(deploymentRows(deployments))
+            return Self.section(
+                Self.deploymentRows(deployments, now: now),
+                query: query,
+                fields: { [$0.projectName, $0.branch] }
+            )
         }
     }
 
-    var pullRequestSection: SourceSection<PullRequestRow> {
+    func pullRequestSection(matching query: String) -> SourceSection<PullRequestRow> {
+        if store.markedRepositoryCount == 0, !store.pullRequestsOutcome.isNotConfigured { return .nothingMarked }
         switch store.pullRequestsOutcome {
         case .notConfigured:
             return .notConfigured
@@ -148,20 +169,12 @@ final class PopoverViewModel {
                 error: error
             ))
         case let .loaded(pullRequests):
-            if pullRequests.isEmpty { return .empty }
-            return .rows(pullRequestRows(pullRequests))
+            return Self.section(
+                Self.pullRequestRows(pullRequests, now: now),
+                query: query,
+                fields: { [$0.title, $0.repository] }
+            )
         }
-    }
-
-    /// "2 seus · 1 revisão", só quando há PRs carregados.
-    var pullRequestSummary: String? {
-        let pullRequests = store.pullRequests
-        guard !pullRequests.isEmpty else { return nil }
-        let authored = pullRequests.filter { $0.role == .authored }.count
-        let review = pullRequests.count - authored
-        let authoredWord = authored == 1 ? "seu" : "seus"
-        let reviewWord = review == 1 ? "revisão" : "revisões"
-        return "\(authored) \(authoredWord) · \(review) \(reviewWord)"
     }
 
     var footerText: String {
@@ -177,13 +190,28 @@ final class PopoverViewModel {
         opener.open(url)
     }
 
-    private func deploymentRows(_ deployments: [Deployment]) -> [DeploymentRow] {
+    /// Busca case-insensitive nos campos da linha. Consulta vazia devolve tudo.
+    private static func section<Row: Equatable & Sendable>(
+        _ rows: [Row],
+        query: String,
+        fields: (Row) -> [String]
+    ) -> SourceSection<Row> {
+        if rows.isEmpty { return .empty }
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = term.isEmpty
+            ? rows
+            : rows.filter { row in fields(row).contains { $0.localizedCaseInsensitiveContains(term) } }
+        return matches.isEmpty ? .noMatch : .rows(matches)
+    }
+
+    private static func deploymentRows(_ deployments: [Deployment], now: Date) -> [DeploymentRow] {
         StatusStore.latestPerProject(deployments)
             .sorted { $0.createdAt > $1.createdAt }
             .map { deployment in
                 DeploymentRow(
                     id: deployment.id,
                     projectName: deployment.projectName,
+                    branch: deployment.branch,
                     detail: "\(deployment.branch) · \(DeploymentPresentation.label(for: deployment.state))",
                     symbolName: DeploymentPresentation.symbolName(for: deployment.state),
                     tone: DeploymentPresentation.tone(for: deployment.state),
@@ -193,12 +221,13 @@ final class PopoverViewModel {
             }
     }
 
-    private func pullRequestRows(_ pullRequests: [PullRequest]) -> [PullRequestRow] {
+    private static func pullRequestRows(_ pullRequests: [PullRequest], now: Date) -> [PullRequestRow] {
         pullRequests.map { pullRequest in
             let role = pullRequest.role == .authored ? "seu" : "revisão pedida"
             return PullRequestRow(
                 id: pullRequest.id,
                 title: pullRequest.title,
+                repository: pullRequest.repository,
                 detail: "\(pullRequest.repository) #\(pullRequest.number) · \(role)",
                 timeLabel: RelativeTime.label(since: pullRequest.updatedAt, now: now),
                 url: pullRequest.url

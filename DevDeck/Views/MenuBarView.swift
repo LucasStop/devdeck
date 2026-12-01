@@ -12,11 +12,14 @@ extension DeploymentTone {
     }
 }
 
-/// Popover da menu bar (protótipos D01 a D03): deploys da Vercel, PRs do GitHub, erro por fonte e Ajustes.
+/// Popover da menu bar (D01 v2): abas Vercel e GitHub com contagem, busca da aba ativa,
+/// lista rolável de altura fixa e rodapé sempre visível.
 struct MenuBarView: View {
     let store: StatusStore
 
     @Environment(\.openSettings) private var openSettings
+    @State private var tab: PopoverTab = .vercel
+    @State private var query = ""
     private let opener = SystemURLOpener()
 
     var body: some View {
@@ -25,42 +28,79 @@ struct MenuBarView: View {
         }
         .padding(8)
         .frame(width: 360)
+        .onChange(of: tab) { _, _ in query = "" }
     }
 
     @ViewBuilder
     private func content(_ model: PopoverViewModel) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if model.isUnconfigured {
-                unconfiguredState
-            } else {
-                // Fila do GitHub pode trazer até 100 PRs: a área de listas rola, o rodapé fica fixo.
+        if model.isUnconfigured {
+            unconfiguredState
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                tabPicker(model)
+                searchField
+                // A lista rola dentro de uma altura máxima; o rodapé fica fora do scroll.
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        deploymentsSection(model)
-                        Divider().padding(.vertical, 4)
-                        pullRequestsSection(model)
-                    }
+                    listContent(model)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(maxHeight: 440)
-                Divider().padding(.vertical, 4)
+                .frame(maxHeight: 360)
+                Divider()
                 footer(model)
             }
         }
     }
 
-    // MARK: - Seções
+    // MARK: - Cabeçalho
+
+    private func tabPicker(_ model: PopoverViewModel) -> some View {
+        Picker("Fonte", selection: $tab) {
+            Text("Vercel \(model.deploymentCount)").tag(PopoverTab.vercel)
+            Text("GitHub \(model.pullRequestCount)").tag(PopoverTab.github)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField(tab == .vercel ? "Buscar projeto" : "Buscar PR ou repositório", text: $query)
+                .textFieldStyle(.plain)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    // MARK: - Listas
 
     @ViewBuilder
-    private func deploymentsSection(_ model: PopoverViewModel) -> some View {
-        sectionHeader("Deploys · Vercel")
-        switch model.deploymentSection {
+    private func listContent(_ model: PopoverViewModel) -> some View {
+        switch tab {
+        case .vercel:
+            deploymentList(model.deploymentSection(matching: query), model)
+        case .github:
+            pullRequestList(model.pullRequestSection(matching: query), model)
+        }
+    }
+
+    @ViewBuilder
+    private func deploymentList(_ section: SourceSection<DeploymentRow>, _ model: PopoverViewModel) -> some View {
+        switch section {
         case .notConfigured:
-            tokenMissing("da Vercel")
+            notice("Token da Vercel não configurado.")
+        case .nothingMarked:
+            notice("Nenhum projeto marcado. Escolha em Ajustes.")
         case let .failed(message):
             errorBlock(message)
         case .empty:
             emptyText("Nenhum deploy recente.")
+        case .noMatch:
+            emptyText("Nenhum resultado para a busca.")
         case let .rows(rows):
             ForEach(rows) { row in
                 deploymentRow(row, model)
@@ -69,15 +109,18 @@ struct MenuBarView: View {
     }
 
     @ViewBuilder
-    private func pullRequestsSection(_ model: PopoverViewModel) -> some View {
-        sectionHeader("Pull requests · GitHub", trailing: model.pullRequestSummary)
-        switch model.pullRequestSection {
+    private func pullRequestList(_ section: SourceSection<PullRequestRow>, _ model: PopoverViewModel) -> some View {
+        switch section {
         case .notConfigured:
-            tokenMissing("do GitHub")
+            notice("Token do GitHub não configurado.")
+        case .nothingMarked:
+            notice("Nenhum repositório marcado. Escolha em Ajustes.")
         case let .failed(message):
             errorBlock(message)
         case .empty:
             emptyText("Nenhum PR aberto.")
+        case .noMatch:
+            emptyText("Nenhum resultado para a busca.")
         case let .rows(rows):
             ForEach(rows) { row in
                 pullRequestRow(row, model)
@@ -162,37 +205,16 @@ struct MenuBarView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 8)
-                Text(row.timeLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(row.title), \(row.detail), \(row.timeLabel)")
+        .accessibilityLabel("\(row.title), \(row.detail)")
     }
 
     // MARK: - Estados e blocos
-
-    private func sectionHeader(_ title: String, trailing: String? = nil) -> some View {
-        HStack {
-            Text(title)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Spacer()
-            if let trailing {
-                Text(trailing)
-                    .font(.caption)
-                    .foregroundStyle(Color.accentColor)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
-        .padding(.bottom, 2)
-    }
 
     private func iconBadge(_ symbol: String, tint: Color) -> some View {
         Image(systemName: symbol)
@@ -221,9 +243,10 @@ struct MenuBarView: View {
         .padding(.vertical, 6)
     }
 
-    private func tokenMissing(_ owner: String) -> some View {
+    /// Aviso com ação para Ajustes: token ausente ou nada marcado.
+    private func notice(_ text: String) -> some View {
         HStack {
-            Text("Token \(owner) não configurado.")
+            Text(text)
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()

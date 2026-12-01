@@ -21,6 +21,12 @@ struct VercelProject: Codable, Equatable, Hashable, Identifiable, Sendable {
     let name: String
 }
 
+/// Time da Vercel. Projetos e deploys são buscados no time escolhido em Ajustes (nil = conta pessoal).
+struct VercelTeam: Codable, Equatable, Hashable, Identifiable, Sendable {
+    let id: String
+    let name: String
+}
+
 struct Deployment: Codable, Equatable, Hashable, Identifiable, Sendable {
     let id: String
     let projectId: String

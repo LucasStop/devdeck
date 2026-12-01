@@ -124,4 +124,54 @@ struct GitHubClientTests {
         #expect(pullRequests.count == 2)
         #expect(pullRequests.map(\.id) == [1001, 1002])
     }
+
+    @Test("Lista repositórios paginando até a primeira página curta")
+    func paginatesRepositories() async throws {
+        let session = StubURLProtocol.makeSession { request in
+            let url = try #require(request.url)
+            let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+            let page = Int(components.queryItems?.first { $0.name == "page" }?.value ?? "") ?? 0
+
+            #expect(url.path == "/user/repos")
+            #expect(components.queryItems?.contains(URLQueryItem(name: "per_page", value: "100")) == true)
+            #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer test-github-token")
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)
+            )
+            return (response, Self.repositoriesJSON(count: page == 1 ? 100 : 3, page: page))
+        }
+
+        let client = GitHubClient(apiClient: APIClient(httpClient: session))
+        let repositories = try await client.fetchRepositories(token: "test-github-token")
+
+        #expect(repositories.count == 103)
+        #expect(repositories.first == GitHubRepository(id: 1_000, fullName: "acme/repo-1-0"))
+    }
+
+    @Test("Para em 5 páginas mesmo que todas venham cheias")
+    func stopsAtFivePages() async throws {
+        let session = StubURLProtocol.makeSession { request in
+            let url = try #require(request.url)
+            let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+            let page = Int(components.queryItems?.first { $0.name == "page" }?.value ?? "") ?? 0
+
+            #expect(page <= 5)
+            let response = try #require(
+                HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)
+            )
+            return (response, Self.repositoriesJSON(count: 100, page: page))
+        }
+
+        let client = GitHubClient(apiClient: APIClient(httpClient: session))
+        let repositories = try await client.fetchRepositories(token: "test-github-token")
+
+        #expect(repositories.count == 500)
+    }
+
+    private static func repositoriesJSON(count: Int, page: Int) -> Data {
+        let items = (0..<count).map { index in
+            "{\"id\":\(page * 1_000 + index),\"full_name\":\"acme/repo-\(page)-\(index)\"}"
+        }
+        return Data("[\(items.joined(separator: ","))]".utf8)
+    }
 }

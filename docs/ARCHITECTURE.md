@@ -48,9 +48,9 @@ flowchart LR
 ```
 
 ## 4. Fluxos principais
-- **Configuração inicial (`US-05`)**: o usuário abre `SettingsView`, informa os tokens da Vercel e do GitHub, escolhe os projetos monitorados na lista carregada pela API da Vercel, define o intervalo de atualização (padrão 60 s) e a opção de abrir no login. Os tokens vão para o `KeychainStore`; as preferências vão para o `SettingsStore` (`UserDefaults` e `SMAppService`). O `StatusStore` dispara uma atualização imediata.
+- **Configuração inicial (`US-05`)**: o usuário abre `SettingsView`, informa os tokens da Vercel e do GitHub, escolhe o time da Vercel (ou conta pessoal), marca os projetos monitorados na lista carregada pela API da Vercel e os repositórios monitorados na lista carregada do GitHub (`GET /user/repos`, tudo desmarcado por padrão), define o intervalo de atualização (padrão 60 s) e a opção de abrir no login. Os tokens vão para o `KeychainStore`; as preferências vão para o `SettingsStore` (`UserDefaults` e `SMAppService`). O `StatusStore` dispara uma atualização imediata.
 - **Polling e ícone na menu bar (`US-01`)**: o `PollingScheduler` acorda no intervalo configurado e aciona o `StatusStore`, que chama `VercelClient` e `GitHubClient` em paralelo via `APIClient`. O `StatusStore` calcula o estado global — verde (tudo certo), vermelho (algum deploy monitorado falhou) ou cinza (sem tokens, sem dados ou erro de consulta) — e atualiza o ícone na menu bar.
-- **Consulta de deploys e PRs (`US-02`, `US-03`)**: ao clicar no ícone da menu bar, o `MenuBarView` lê o snapshot atual do `StatusStore` e lista os deploys recentes da Vercel (projeto, estado, branch e horário) e a fila de PRs do GitHub (`is:pr is:open author:@me` e `review-requested:@me`, sem filtro por repo). Clicar em um deploy ou PR abre a URL correspondente no navegador padrão.
+- **Consulta de deploys e PRs (`US-02`, `US-03`)**: ao clicar no ícone da menu bar, o `MenuBarView` lê o snapshot atual do `StatusStore` e mostra duas abas (Vercel e GitHub) com contagem, busca da aba ativa e lista rolável de altura fixa com rodapé fixo. A aba Vercel lista deploys recentes dos projetos marcados (projeto, estado, branch e horário); a aba GitHub lista a fila de PRs (`is:pr is:open author:@me` e `review-requested:@me`) filtrada pelos repositórios marcados. Fonte sem nada marcado não busca nada e não conta para o ícone. Clicar em um deploy ou PR abre a URL correspondente no navegador padrão.
 - **Notificação de deploy com falha (`US-04`)**: ao atualizar os deploys, o `StatusStore` compara com o conjunto de deploys já notificados. Se detectar um deploy novo em estado de falha, chama o `NotificationService` (`UserNotifications`) com projeto e branch, evitando alertas duplicados.
 
 ## 5. Dados
@@ -58,7 +58,7 @@ flowchart LR
   - `Deployment`: `id`, `projectId`, `projectName`, `state`, `branch`, `createdAt`, `url`.
   - `PullRequest`: `id`, `number`, `title`, `repository`, `author`, `role` (`authored` | `reviewRequested`), `updatedAt`, `url`.
   - `MenuBarStatus`: `ok` (verde) | `failed` (vermelho) | `noData` (cinza).
-  - `AppSettings`: `monitoredProjectIds`, `refreshIntervalSeconds` (padrão `60`), `launchAtLogin`.
+  - `AppSettings`: `vercelTeamId` (nil = conta pessoal), `monitoredProjectIds`, `monitoredRepositories` (`owner/repo`), `refreshIntervalSeconds` (padrão `60`), `notifyOnFailure`, `launchAtLogin`.
 - Retenção, backup e migração: sem banco de dados persistente no MVP. O snapshot de deploys e PRs vive apenas em memória e é renovado a cada polling. Preferências simples ficam em `UserDefaults` e tokens ficam no Keychain do macOS; não há migração de schema nem backup próprio.
 
 ## 6. Segurança e privacidade

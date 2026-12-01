@@ -11,9 +11,13 @@ struct PopoverViewModelTests {
     private static func makeStore(
         tokens: [KeychainAccount: String],
         vercel: FakeVercelClient = FakeVercelClient(),
-        github: FakeGitHubClient = FakeGitHubClient()
+        github: FakeGitHubClient = FakeGitHubClient(),
+        settings: SettingsStore = makeSettings(
+            monitored: ["prj_site", "prj_api"],
+            repositories: ["acme/ong-painel", "acme/rastreador", "acme/a"]
+        )
     ) -> StatusStore {
-        StatusStore(keychain: FakeKeychainStore(tokens), vercel: vercel, github: github, settings: makeSettings())
+        StatusStore(keychain: FakeKeychainStore(tokens), vercel: vercel, github: github, settings: settings)
     }
 
     private static func deploymentIDs(_ section: SourceSection<DeploymentRow>) -> [String] {
@@ -48,7 +52,7 @@ struct PopoverViewModelTests {
 
         let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
 
-        #expect(Self.deploymentIDs(model.deploymentSection) == ["d2", "d3"])
+        #expect(Self.deploymentIDs(model.deploymentSection(matching: "")) == ["d2", "d3"])
     }
 
     @Test("Linha do deploy mostra branch, estado em texto e horário relativo")
@@ -62,7 +66,7 @@ struct PopoverViewModelTests {
 
         let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
 
-        guard case let .rows(rows) = model.deploymentSection, let row = rows.first else {
+        guard case let .rows(rows) = model.deploymentSection(matching: ""), let row = rows.first else {
             Issue.record("Esperava uma linha de deploy")
             return
         }
@@ -111,7 +115,7 @@ struct PopoverViewModelTests {
         let opener = FakeURLOpener()
         let model = PopoverViewModel(store: store, opener: opener, now: Self.now)
 
-        guard case let .rows(rows) = model.pullRequestSection, let first = rows.first else {
+        guard case let .rows(rows) = model.pullRequestSection(matching: ""), let first = rows.first else {
             Issue.record("Esperava linhas de PR")
             return
         }
@@ -121,29 +125,6 @@ struct PopoverViewModelTests {
 
         #expect(opener.openedURLs == [first.url])
         #expect(first.url.absoluteString == "https://github.com/acme/ong-painel/pull/14")
-    }
-
-    @Test("Resumo da fila conta PRs seus e de revisão, com plural certo")
-    func pullRequestSummaryPluralizes() async throws {
-        let prs = [
-            try makePullRequest(id: 1, number: 1, repository: "acme/a", role: .authored),
-            try makePullRequest(id: 2, number: 2, repository: "acme/a", role: .authored),
-            try makePullRequest(id: 3, number: 3, repository: "acme/a", role: .reviewRequested)
-        ]
-        let store = Self.makeStore(tokens: Self.bothTokens, github: FakeGitHubClient(pullRequests: prs))
-        await store.refresh()
-        #expect(PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now).pullRequestSummary
-            == "2 seus · 1 revisão")
-
-        let oneAuthored = [
-            try makePullRequest(id: 4, number: 4, repository: "acme/a", role: .authored),
-            try makePullRequest(id: 5, number: 5, repository: "acme/a", role: .reviewRequested),
-            try makePullRequest(id: 6, number: 6, repository: "acme/a", role: .reviewRequested)
-        ]
-        let otherStore = Self.makeStore(tokens: Self.bothTokens, github: FakeGitHubClient(pullRequests: oneAuthored))
-        await otherStore.refresh()
-        #expect(PopoverViewModel(store: otherStore, opener: FakeURLOpener(), now: Self.now).pullRequestSummary
-            == "1 seu · 2 revisões")
     }
 
     @Test("Erro do GitHub mostra a causa e não esconde os deploys da Vercel")
@@ -158,11 +139,10 @@ struct PopoverViewModelTests {
 
         let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
 
-        #expect(Self.deploymentIDs(model.deploymentSection) == ["d1"])
-        #expect(model.pullRequestSection == .failed(
+        #expect(Self.deploymentIDs(model.deploymentSection(matching: "")) == ["d1"])
+        #expect(model.pullRequestSection(matching: "") == .failed(
             message: "Não deu para buscar os PRs (401). O token do GitHub expirou ou foi revogado."
         ))
-        #expect(model.pullRequestSummary == nil)
     }
 
     @Test("Erro de servidor da Vercel mostra o código e pede nova tentativa")
@@ -176,7 +156,7 @@ struct PopoverViewModelTests {
 
         let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
 
-        #expect(model.deploymentSection == .failed(
+        #expect(model.deploymentSection(matching: "") == .failed(
             message: "Não deu para buscar os deploys (503). Tente de novo em instantes."
         ))
     }
@@ -189,8 +169,8 @@ struct PopoverViewModelTests {
         let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
 
         #expect(model.isUnconfigured)
-        #expect(model.deploymentSection == .notConfigured)
-        #expect(model.pullRequestSection == .notConfigured)
+        #expect(model.deploymentSection(matching: "") == .notConfigured)
+        #expect(model.pullRequestSection(matching: "") == .notConfigured)
     }
 
     @Test("Token só da Vercel deixa a fila do GitHub como não configurada")
@@ -201,8 +181,8 @@ struct PopoverViewModelTests {
         let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
 
         #expect(model.isUnconfigured == false)
-        #expect(model.deploymentSection == .empty)
-        #expect(model.pullRequestSection == .notConfigured)
+        #expect(model.deploymentSection(matching: "") == .empty)
+        #expect(model.pullRequestSection(matching: "") == .notConfigured)
     }
 
     @Test("Listas vazias com tokens válidos mostram estado vazio e rodapé de atualização")
@@ -212,8 +192,71 @@ struct PopoverViewModelTests {
 
         let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Date())
 
-        #expect(model.deploymentSection == .empty)
-        #expect(model.pullRequestSection == .empty)
+        #expect(model.deploymentSection(matching: "") == .empty)
+        #expect(model.pullRequestSection(matching: "") == .empty)
         #expect(model.footerText == "Atualizado agora")
+    }
+
+    private static func pullRequestIDs(_ section: SourceSection<PullRequestRow>) -> [Int] {
+        guard case let .rows(rows) = section else { return [] }
+        return rows.map(\.id)
+    }
+
+    @Test("Aba sem nada marcado mostra aviso e contagem zero")
+    func nothingMarkedShowsNoticeAndZeroCount() async {
+        let store = Self.makeStore(tokens: Self.bothTokens, settings: makeSettings())
+        await store.refresh()
+
+        let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
+
+        #expect(model.deploymentSection(matching: "") == .nothingMarked)
+        #expect(model.pullRequestSection(matching: "") == .nothingMarked)
+        #expect(model.deploymentCount == 0)
+        #expect(model.pullRequestCount == 0)
+    }
+
+    @Test("Busca de deploys casa nome do projeto ou branch, sem diferenciar maiúscula")
+    func deploymentSearchMatchesNameOrBranch() async throws {
+        let apiProject = VercelProject(id: "prj_api", name: "api-pucpr")
+        let store = Self.makeStore(
+            tokens: Self.bothTokens,
+            vercel: FakeVercelClient(
+                projects: [project, apiProject],
+                deploymentsByProject: [
+                    project.id: [try makeDeployment(id: "d1", state: .ready, createdAt: 100, branch: "feat/Checkout")],
+                    apiProject.id: [try makeDeployment(
+                        id: "d2",
+                        state: .ready,
+                        createdAt: 100,
+                        projectId: apiProject.id,
+                        projectName: apiProject.name
+                    )]
+                ]
+            )
+        )
+        await store.refresh()
+        let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
+
+        #expect(Self.deploymentIDs(model.deploymentSection(matching: "CHECKOUT")) == ["d1"])
+        #expect(Self.deploymentIDs(model.deploymentSection(matching: "api-")) == ["d2"])
+        #expect(model.deploymentSection(matching: "xyz") == .noMatch)
+        #expect(Self.deploymentIDs(model.deploymentSection(matching: "  ")).count == 2)
+        #expect(model.deploymentCount == 2)
+    }
+
+    @Test("Busca de PRs casa título ou repositório")
+    func pullRequestSearchMatchesTitleOrRepository() async throws {
+        let prs = [
+            try makePullRequest(id: 1, number: 14, repository: "acme/ong-painel", role: .reviewRequested),
+            try makePullRequest(id: 2, number: 21, repository: "acme/rastreador", role: .authored)
+        ]
+        let store = Self.makeStore(tokens: Self.bothTokens, github: FakeGitHubClient(pullRequests: prs))
+        await store.refresh()
+        let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
+
+        #expect(Self.pullRequestIDs(model.pullRequestSection(matching: "ong-PAINEL")) == [1])
+        #expect(Self.pullRequestIDs(model.pullRequestSection(matching: "exemplo 21")) == [2])
+        #expect(model.pullRequestSection(matching: "nada") == .noMatch)
+        #expect(model.pullRequestCount == 2)
     }
 }

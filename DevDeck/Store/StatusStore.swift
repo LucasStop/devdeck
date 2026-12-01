@@ -36,6 +36,10 @@ final class StatusStore {
     var deployments: [Deployment] { deploymentsOutcome.value ?? [] }
     var pullRequests: [PullRequest] { pullRequestsOutcome.value ?? [] }
 
+    /// Lidos direto dos Ajustes: a aba mostra "nada marcado" logo após salvar, antes do próximo refresh.
+    var markedProjectCount: Int { settings.monitoredProjectIds.count }
+    var markedRepositoryCount: Int { settings.monitoredRepositories.count }
+
     private let keychain: any KeychainStore
     private let vercel: any VercelClientProtocol
     private let github: any GitHubClientProtocol
@@ -92,15 +96,23 @@ final class StatusStore {
     private func loadDeployments() async -> SourceOutcome<[Deployment]> {
         do {
             guard let token = try keychain.read(for: .vercel) else { return .notConfigured }
+            let monitored = settings.monitoredProjectIds
+            // Nada marcado: a fonte não busca nada e não conta para o ícone.
+            guard !monitored.isEmpty else { return .loaded([]) }
             let client = vercel
             let limit = Self.deploymentsPerProject
-            let monitored = settings.monitoredProjectIds
-            let projects = try await client.fetchProjects(token: token)
-                .filter { monitored.isEmpty || monitored.contains($0.id) }
+            let teamId = settings.vercelTeamId
+            let projects = try await client.fetchProjects(token: token, teamId: teamId)
+                .filter { monitored.contains($0.id) }
             let deployments = try await withThrowingTaskGroup(of: [Deployment].self) { group in
                 for project in projects {
                     group.addTask {
-                        try await client.fetchDeployments(projectId: project.id, token: token, limit: limit)
+                        try await client.fetchDeployments(
+                            projectId: project.id,
+                            token: token,
+                            teamId: teamId,
+                            limit: limit
+                        )
                     }
                 }
                 var all: [Deployment] = []
@@ -118,7 +130,11 @@ final class StatusStore {
     private func loadPullRequests() async -> SourceOutcome<[PullRequest]> {
         do {
             guard let token = try keychain.read(for: .github) else { return .notConfigured }
-            return .loaded(try await github.fetchPullRequests(token: token))
+            let repositories = settings.monitoredRepositories
+            guard !repositories.isEmpty else { return .loaded([]) }
+            let pullRequests = try await github.fetchPullRequests(token: token)
+                .filter { repositories.contains($0.repository) }
+            return .loaded(pullRequests)
         } catch {
             return .failed(error)
         }
