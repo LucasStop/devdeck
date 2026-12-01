@@ -5,6 +5,9 @@ protocol GitHubClientProtocol: Sendable {
     func fetchRepositories(token: String) async throws -> [GitHubRepository]
     func fetchOrganizations(token: String) async throws -> [GitHubOrganization]
     func fetchOrganizationPullRequests(login: String, token: String) async throws -> [PullRequest]
+    /// `repository` é `owner/repo`. Só para a linha expandida.
+    func fetchHeadSha(repository: String, number: Int, token: String) async throws -> String
+    func fetchCheckRuns(repository: String, sha: String, token: String) async throws -> [CheckRun]
 }
 
 struct GitHubClient: GitHubClientProtocol, Sendable {
@@ -67,6 +70,47 @@ struct GitHubClient: GitHubClientProtocol, Sendable {
             role: .organization,
             token: token
         )
+    }
+
+    func fetchHeadSha(repository: String, number: Int, token: String) async throws -> String {
+        let request = try makeRequest(path: "/repos/\(repository)/pulls/\(number)", queryItems: [], token: token)
+        let item: PullRequestDetailDTO = try await apiClient.send(request)
+        guard !item.head.sha.isEmpty else {
+            throw APIError.decodingFailed("GitHub pull request missing head sha")
+        }
+        return item.head.sha
+    }
+
+    func fetchCheckRuns(repository: String, sha: String, token: String) async throws -> [CheckRun] {
+        let request = try makeRequest(
+            path: "/repos/\(repository)/commits/\(sha)/check-runs",
+            queryItems: [URLQueryItem(name: "per_page", value: "100")],
+            token: token
+        )
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let response: CheckRunsResponse = try await apiClient.send(request, decoder: decoder)
+        return response.checkRuns.map { item in
+            CheckRun(
+                id: item.id,
+                name: item.name,
+                status: CheckStatus(rawValue: item.status) ?? .queued,
+                conclusion: item.conclusion.map(Self.conclusion(from:)),
+                startedAt: item.startedAt,
+                completedAt: item.completedAt
+            )
+        }
+    }
+
+    /// Conclusões que não passam viram `.failed`; as que não contam como falha viram `.neutral`/`.skipped`.
+    private static func conclusion(from raw: String) -> CheckConclusion {
+        switch raw {
+        case "success": .success
+        case "failure": .failure
+        case "neutral", "stale": .neutral
+        case "skipped": .skipped
+        default: .failed
+        }
     }
 
     // ponytail: uma página de 100 orgs, paginar como repos se alguém passar desse limite
@@ -205,4 +249,38 @@ private struct RepositoryDTO: Decodable, Sendable {
 private struct OrganizationDTO: Decodable, Sendable {
     let id: Int
     let login: String
+}
+
+private struct PullRequestDetailDTO: Decodable, Sendable {
+    let head: HeadDTO
+
+    struct HeadDTO: Decodable, Sendable {
+        let sha: String
+    }
+}
+
+private struct CheckRunsResponse: Decodable, Sendable {
+    let checkRuns: [CheckRunDTO]
+
+    enum CodingKeys: String, CodingKey {
+        case checkRuns = "check_runs"
+    }
+}
+
+private struct CheckRunDTO: Decodable, Sendable {
+    let id: Int
+    let name: String
+    let status: String
+    let conclusion: String?
+    let startedAt: Date?
+    let completedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case status
+        case conclusion
+        case startedAt = "started_at"
+        case completedAt = "completed_at"
+    }
 }

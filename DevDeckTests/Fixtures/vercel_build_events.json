@@ -1,0 +1,32 @@
+[
+  {
+    "type": "command",
+    "created": 1764600000000,
+    "payload": {"created": 1764600000000, "deploymentId": "dpl_002", "id": "evt_001", "serial": "s1", "text": "Cloning github.com/acme/acme-web (Branch: feat/checkout)"}
+  },
+  {
+    "type": "stdout",
+    "created": 1764600008000,
+    "payload": {"created": 1764600008000, "deploymentId": "dpl_002", "id": "evt_002", "serial": "s2", "text": "Installing dependencies..."}
+  },
+  {
+    "type": "stdout",
+    "created": 1764600029000,
+    "payload": {"created": 1764600029000, "deploymentId": "dpl_002", "id": "evt_003", "serial": "s3", "text": "Running \"npm run build\""}
+  },
+  {
+    "type": "stdout",
+    "created": 1764600040000,
+    "payload": {"created": 1764600040000, "deploymentId": "dpl_002", "id": "evt_004", "serial": "s4", "text": "Some message the API may add later"}
+  },
+  {
+    "type": "stdout",
+    "created": 1764600074000,
+    "payload": {"created": 1764600074000, "deploymentId": "dpl_002", "id": "evt_005", "serial": "s5", "text": "Build Completed in /vercel/output [30s]"}
+  },
+  {
+    "type": "stdout",
+    "created": 1764600080000,
+    "payload": {"created": 1764600080000, "deploymentId": "dpl_002", "id": "evt_006", "serial": "s6", "text": "Deploying outputs..."}
+  }
+]

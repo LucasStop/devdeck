@@ -96,6 +96,7 @@ Todo componente documenta: anatomia, variantes, tamanhos, estados e comportament
 | Campo de texto | padrão, com ícone, com ajuda | md | padrão, foco, erro, desabilitado | | componente + a11y |
 | Seleção (select, checkbox, radio, switch) | checkbox (lista de Ajustes), picker de time (Ajustes), segmented (abas do popover) | | padrão, foco, desabilitado, vazio ("nada marcado"), carregando, erro | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + a11y |
 | Campo de busca | com ícone de lupa, texto de apoio por aba | md | padrão, foco, sem resultado | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + a11y |
+| Linha expansível (D06) | recolhida, expandida (fundo de destaque; área com resumo, barra, etapas e botão Abrir) | | padrão, expandida, foco, carregando ("Carregando checks…"), erro ("Não deu para buscar os checks."), vazio ("Nenhum check neste commit.") | `DevDeck/Views/PopoverLines.swift`, `DevDeck/Views/LineDetailViews.swift` | componente + E2E/a11y |
 | Link | | | | | |
 | Cartão / painel | | | | | |
 | Tabela / lista | lista do popover com altura do conteúdo até 360 pt; checkboxes de Ajustes com mínimo de 180 pt, sem altura fixa; lista de organizações sem rolagem (altura das linhas) | | vazio, carregando, erro, sem resultado, nada marcado | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E/a11y |
@@ -108,6 +109,7 @@ Todo componente documenta: anatomia, variantes, tamanhos, estados e comportament
 Por componente, registrar em `design/components.md` (ou Storybook) a anatomia e a regra de uso; o que não tiver variante documentada não existe.
 
 ## 5. Padrões de interface
+- Linha expansível (popover, D06): toque expande ou recolhe; uma linha expandida por vez, nas duas abas. Barra de etapas com cores do estado (verde ok, laranja rodando, vermelho falha, cinza pendente) e sempre com glifo e texto ao lado (cor nunca sozinha). Expandida mostra o botão "Abrir". Sem chamada extra para linha recolhida.
 - Formulários: rótulo sempre visível, validação ao sair do campo, mensagem de erro ao lado do campo e acionável, foco vai para o primeiro erro.
 - Feedback: <PREENCHER: quando usar toast, banner, inline, modal>. Ação destrutiva pede confirmação ou desfazer.
 - Carregamento: <PREENCHER: skeleton | spinner | barra, e a partir de quantos ms>

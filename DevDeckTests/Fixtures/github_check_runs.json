@@ -1,0 +1,9 @@
+{
+  "total_count": 4,
+  "check_runs": [
+    {"id": 101, "name": "conventions", "status": "completed", "conclusion": "success", "started_at": "2026-12-01T14:00:00Z", "completed_at": "2026-12-01T14:00:12Z"},
+    {"id": 102, "name": "issue-link", "status": "completed", "conclusion": "success", "started_at": "2026-12-01T14:00:00Z", "completed_at": "2026-12-01T14:00:06Z"},
+    {"id": 103, "name": "SwiftLint · Testes", "status": "in_progress", "conclusion": null, "started_at": "2026-12-01T14:00:08Z", "completed_at": null},
+    {"id": 104, "name": "Vercel · Preview", "status": "queued", "conclusion": null, "started_at": null, "completed_at": null}
+  ]
+}

@@ -32,6 +32,8 @@ final class StatusStore {
     private(set) var pullRequestsOutcome: SourceOutcome<[PullRequest]> = .notConfigured
     private(set) var lastRefreshAt: Date?
     private(set) var isRefreshing = false
+    /// Linha expandida do popover (D06). Recarregada a cada `refresh()`.
+    let expansion: ExpandedLineStore
 
     var deployments: [Deployment] { deploymentsOutcome.value ?? [] }
     var pullRequests: [PullRequest] { pullRequestsOutcome.value ?? [] }
@@ -56,6 +58,11 @@ final class StatusStore {
         self.vercel = vercel
         self.github = github
         self.settings = settings
+        self.expansion = ExpandedLineStore(keychain: keychain, vercel: vercel, github: github, settings: settings)
+    }
+
+    func toggleExpanded(_ key: LineKey) async {
+        await expansion.toggle(key, deployments: deployments, pullRequests: pullRequests)
     }
 
     func refresh() async {
@@ -71,6 +78,7 @@ final class StatusStore {
         pullRequestsOutcome = pullRequestsResult
         status = Self.aggregate(deployments: deploymentsResult, pullRequests: pullRequestsResult)
         lastRefreshAt = Date()
+        await expansion.refresh(deployments: deployments, pullRequests: pullRequests)
     }
 
     /// Vermelho se o deploy mais recente de algum projeto falhou (mesmo com erro do GitHub);
