@@ -32,11 +32,13 @@ final class FakeLoginItem: LoginItemControlling {
 func makeSettings(
     monitored: Set<String> = [],
     repositories: Set<String> = [],
+    organizations: Set<String> = [],
     preferences: MemoryPreferences = MemoryPreferences(),
     loginItem: FakeLoginItem = FakeLoginItem()
 ) -> SettingsStore {
     let settings = SettingsStore(preferences: preferences, loginItem: loginItem)
     settings.monitoredProjectIds = monitored
     settings.monitoredRepositories = repositories
+    settings.monitoredOrganizations = organizations
     return settings
 }

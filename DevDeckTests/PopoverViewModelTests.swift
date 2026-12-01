@@ -259,4 +259,37 @@ struct PopoverViewModelTests {
         #expect(model.pullRequestSection(matching: "nada") == .noMatch)
         #expect(model.pullRequestCount == 2)
     }
+
+    @Test("PR de organização mostra repositório e número, sem papel do usuário")
+    func organizationRowHasNoRoleLabel() async throws {
+        let orgPullRequest = try makePullRequest(id: 2, number: 7, repository: "pucpr-labs/infra", role: .organization)
+        let store = Self.makeStore(
+            tokens: Self.bothTokens,
+            github: FakeGitHubClient(organizationPullRequests: ["pucpr-labs": [orgPullRequest]]),
+            settings: makeSettings(organizations: ["pucpr-labs"])
+        )
+        await store.refresh()
+
+        let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
+
+        guard case let .rows(rows) = model.pullRequestSection(matching: "") else {
+            Issue.record("A aba deveria listar o PR da organização")
+            return
+        }
+        #expect(rows.map(\.detail) == ["pucpr-labs/infra #7"])
+    }
+
+    @Test("Só organização marcada tira o aviso de nada marcado da aba GitHub")
+    func organizationMarkedClearsNothingMarkedNotice() async {
+        let store = Self.makeStore(
+            tokens: Self.bothTokens,
+            github: FakeGitHubClient(),
+            settings: makeSettings(organizations: ["pucpr-labs"])
+        )
+        await store.refresh()
+
+        let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
+
+        #expect(model.pullRequestSection(matching: "") == .empty)
+    }
 }

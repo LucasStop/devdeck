@@ -1,0 +1,4 @@
+[
+  {"login": "acme-labs", "id": 9001, "description": "Laboratório de exemplo"},
+  {"login": "acme-platform", "id": 9002, "description": null}
+]

@@ -234,4 +234,66 @@ struct StatusStoreTests {
         #expect(store.pullRequests.isEmpty)
         #expect(store.pullRequestsOutcome.isFailed == false)
     }
+
+    @Test("PRs de organização marcada entram junto com os repos marcados, sem duplicar")
+    @MainActor
+    func organizationPullRequestsUnionWithoutDuplicates() async throws {
+        let shared = try makePullRequest(id: 1, number: 1, repository: "acme/devdeck", role: .authored, updatedAt: 300)
+        let orgOnly = try makePullRequest(
+            id: 2,
+            number: 7,
+            repository: "pucpr-labs/infra",
+            role: .organization,
+            updatedAt: 200
+        )
+        let store = makeStore(
+            tokens: Self.bothTokens,
+            github: FakeGitHubClient(
+                pullRequests: [shared],
+                organizationPullRequests: ["pucpr-labs": [shared, orgOnly]]
+            ),
+            settings: makeSettings(repositories: ["acme/devdeck"], organizations: ["pucpr-labs"])
+        )
+
+        await store.refresh()
+
+        #expect(store.pullRequests.map(\.id) == [1, 2])
+        #expect(store.pullRequests.last?.role == .organization)
+    }
+
+    @Test("Só organização marcada: a fila vem da org, sem repositório marcado")
+    @MainActor
+    func organizationOnlyFillsQueue() async throws {
+        let store = makeStore(
+            tokens: Self.bothTokens,
+            github: FakeGitHubClient(
+                pullRequests: [try makePullRequest(id: 1, number: 1, repository: "acme/devdeck", role: .authored)],
+                organizationPullRequests: [
+                    "pucpr-labs": [
+                        try makePullRequest(id: 2, number: 7, repository: "pucpr-labs/infra", role: .organization)
+                    ]
+                ]
+            ),
+            settings: makeSettings(organizations: ["pucpr-labs"])
+        )
+
+        await store.refresh()
+
+        #expect(store.pullRequests.map(\.id) == [2])
+        #expect(store.pullRequestsOutcome.isFailed == false)
+    }
+
+    @Test("Erro na busca de uma org marca a fila como falha")
+    @MainActor
+    func organizationErrorFailsQueue() async throws {
+        let store = makeStore(
+            tokens: Self.bothTokens,
+            github: FakeGitHubClient(error: FakeFailure()),
+            settings: makeSettings(organizations: ["pucpr-labs"])
+        )
+
+        await store.refresh()
+
+        #expect(store.pullRequestsOutcome.isFailed)
+    }
 }

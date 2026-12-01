@@ -38,5 +38,7 @@ struct DevDeckApp: App {
         Settings {
             SettingsView(model: settingsModel)
         }
+        .defaultSize(width: 560, height: 720)
+        .windowResizability(.contentMinSize)
     }
 }

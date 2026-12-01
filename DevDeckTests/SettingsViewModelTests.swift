@@ -15,6 +15,12 @@ struct SettingsViewModelTests {
         GitHubRepository(id: 2, fullName: "LucasStop/ong-painel")
     ]
 
+    private static let organizations = [
+        GitHubOrganization(id: 10, login: "oparceiro"),
+        GitHubOrganization(id: 11, login: "pucpr-labs"),
+        GitHubOrganization(id: 12, login: "adote-um-vira-lata")
+    ]
+
     private struct Harness {
         let model: SettingsViewModel
         let keychain: FakeKeychainStore
@@ -32,7 +38,8 @@ struct SettingsViewModelTests {
     private static func makeHarness(
         tokens: [KeychainAccount: String] = [.vercel: "vercel-secret-token"],
         monitored: Set<String> = [],
-        repositories monitoredRepositories: Set<String> = []
+        repositories monitoredRepositories: Set<String> = [],
+        organizationsError: (any Error)? = nil
     ) -> Harness {
         let keychain = FakeKeychainStore(tokens)
         let preferences = MemoryPreferences()
@@ -51,7 +58,11 @@ struct SettingsViewModelTests {
                 teams: [VercelTeam(id: "team_x", name: "Time da empresa")],
                 projects: vercelProjects
             ),
-            github: FakeGitHubClient(repositories: repositories),
+            github: FakeGitHubClient(
+                repositories: repositories,
+                organizations: organizations,
+                organizationsError: organizationsError
+            ),
             onSaved: { saves.count += 1 }
         )
         return Harness(
@@ -246,5 +257,54 @@ struct SettingsViewModelTests {
 
         #expect(harness.model.repositories.isEmpty)
         #expect(harness.model.repositoriesMessage == "Salve o token do GitHub para escolher os repositórios.")
+    }
+
+    @Test("Organizações carregam todas desmarcadas e a contagem mostra N de M")
+    func organizationsStartUnchecked() async {
+        let harness = Self.makeHarness(tokens: [.vercel: "v", .github: "g"])
+
+        await harness.model.reload()
+
+        #expect(harness.model.organizations.map(\.login) == ["oparceiro", "pucpr-labs", "adote-um-vira-lata"])
+        #expect(harness.model.monitoredOrganizationDraft.isEmpty)
+        #expect(harness.model.checkedOrganizationCount == 0)
+        #expect(harness.settings.monitoredOrganizations.isEmpty)
+
+        harness.model.toggleOrganization("pucpr-labs")
+        #expect(harness.model.isOrganizationMonitored("pucpr-labs"))
+        #expect(harness.model.checkedOrganizationCount == 1)
+
+        harness.model.toggleOrganization("pucpr-labs")
+        #expect(harness.model.isOrganizationMonitored("pucpr-labs") == false)
+        #expect(harness.model.checkedOrganizationCount == 0)
+    }
+
+    @Test("Organização marcada e salva persiste e volta ao reabrir a tela")
+    func organizationChoicePersists() async {
+        let harness = Self.makeHarness(tokens: [.vercel: "v", .github: "g"])
+        await harness.model.reload()
+
+        harness.model.toggleOrganization("oparceiro")
+        await harness.model.save()
+
+        #expect(harness.settings.monitoredOrganizations == ["oparceiro"])
+        await harness.model.reload()
+        #expect(harness.model.isOrganizationMonitored("oparceiro"))
+        #expect(harness.model.checkedOrganizationCount == 1)
+    }
+
+    @Test("Erro ao listar organizações vira mensagem na seção e não derruba repositórios")
+    func organizationListingErrorStaysInItsSection() async {
+        let harness = Self.makeHarness(
+            tokens: [.vercel: "v", .github: "g"],
+            organizationsError: APIError.forbidden
+        )
+
+        await harness.model.reload()
+
+        #expect(harness.model.organizations.isEmpty)
+        #expect(harness.model.organizationsMessage != nil)
+        #expect(harness.model.repositoriesMessage == nil)
+        #expect(harness.model.repositories.count == 2)
     }
 }

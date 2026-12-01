@@ -26,7 +26,11 @@ struct FakeVercelClient: VercelClientProtocol {
 struct FakeGitHubClient: GitHubClientProtocol {
     var pullRequests: [PullRequest] = []
     var repositories: [GitHubRepository] = []
+    var organizations: [GitHubOrganization] = []
+    /// PRs abertos por login de organização.
+    var organizationPullRequests: [String: [PullRequest]] = [:]
     var error: (any Error)?
+    var organizationsError: (any Error)?
 
     func fetchPullRequests(token: String) async throws -> [PullRequest] {
         if let error { throw error }
@@ -36,6 +40,17 @@ struct FakeGitHubClient: GitHubClientProtocol {
     func fetchRepositories(token: String) async throws -> [GitHubRepository] {
         if let error { throw error }
         return repositories
+    }
+
+    func fetchOrganizations(token: String) async throws -> [GitHubOrganization] {
+        if let organizationsError { throw organizationsError }
+        if let error { throw error }
+        return organizations
+    }
+
+    func fetchOrganizationPullRequests(login: String, token: String) async throws -> [PullRequest] {
+        if let error { throw error }
+        return organizationPullRequests[login] ?? []
     }
 }
 

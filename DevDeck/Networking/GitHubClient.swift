@@ -3,6 +3,8 @@ import Foundation
 protocol GitHubClientProtocol: Sendable {
     func fetchPullRequests(token: String) async throws -> [PullRequest]
     func fetchRepositories(token: String) async throws -> [GitHubRepository]
+    func fetchOrganizations(token: String) async throws -> [GitHubOrganization]
+    func fetchOrganizationPullRequests(login: String, token: String) async throws -> [PullRequest]
 }
 
 struct GitHubClient: GitHubClientProtocol, Sendable {
@@ -56,6 +58,32 @@ struct GitHubClient: GitHubClientProtocol, Sendable {
             if items.count < Self.repositoryPageSize { break }
         }
         return repositories
+    }
+
+    /// Uma query por organização marcada: `org:` com vários valores não é garantido como OR na busca.
+    func fetchOrganizationPullRequests(login: String, token: String) async throws -> [PullRequest] {
+        try await searchPullRequests(
+            query: "is:pr is:open org:\(login)",
+            role: .organization,
+            token: token
+        )
+    }
+
+    // ponytail: uma página de 100 orgs, paginar como repos se alguém passar desse limite
+    /// Organizações do token. Uma página de 100: conta pessoal raramente passa disso.
+    func fetchOrganizations(token: String) async throws -> [GitHubOrganization] {
+        let request = try makeRequest(
+            path: "/user/orgs",
+            queryItems: [URLQueryItem(name: "per_page", value: "100")],
+            token: token
+        )
+        let items: [OrganizationDTO] = try await apiClient.send(request)
+        return try items.map { item in
+            guard !item.login.isEmpty else {
+                throw APIError.decodingFailed("GitHub organization missing login")
+            }
+            return GitHubOrganization(id: item.id, login: item.login)
+        }
     }
 
     private func searchPullRequests(
@@ -172,4 +200,9 @@ private struct RepositoryDTO: Decodable, Sendable {
         case id
         case fullName = "full_name"
     }
+}
+
+private struct OrganizationDTO: Decodable, Sendable {
+    let id: Int
+    let login: String
 }
