@@ -23,18 +23,19 @@ Perfil: front · Stack: Swift (SwiftUI, XcodeGen) (ver `.projeto.yml`)
 
 ## Comandos
 - Instalar: `brew install xcodegen swiftlint && xcodegen generate`
-- Dev: `xcodebuild -scheme <PREENCHER: scheme> -destination 'platform=macOS' build` (painel na porta 3000, site na 3001)
-- Build: `xcodebuild -scheme <PREENCHER: scheme> -configuration Release build`
-- Testes: `xcodebuild test -scheme <PREENCHER: scheme> -destination 'platform=macOS'` · E2E: `xcodebuild test -scheme <PREENCHER: scheme de UI tests> -destination 'platform=macOS'`
-- Lint/typecheck: `swiftlint --strict`
+- Dev: `xcodegen generate && xcodebuild -scheme DevDeck -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO build`
+- Build: `xcodebuild build -scheme DevDeck -configuration Release -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO (instalar e assinar: README)`
+- Testes: `xcodebuild test -scheme DevDeck -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO` · E2E: N/A por enquanto (revisão manual de prints, ver docs/TESTING.md)
+- Lint/typecheck: `swiftlint lint --strict`
 
 ## Convenções
-- Swift <PREENCHER: versão> + SwiftUI (AppKit/UIKit onde preciso); projeto gerado por XcodeGen (`project.yml` é a fonte, `.xcodeproj` não se edita à mão); alvo <PREENCHER: macOS 14+ | iOS 17+>.
+- Swift 6 + SwiftUI (AppKit/UIKit onde preciso); projeto gerado por XcodeGen (`project.yml` é a fonte, `.xcodeproj` não se edita à mão); alvo macOS 14+.
 - Lógica em ViewModels/serviços testáveis, sem dependência de SwiftUI; efeitos de sistema (arquivo, processo, rede) atrás de protocolo para trocar por fake nos testes.
-- Estrutura: `<App>/` (código), `<App>Tests/`, `<App>UITests/`, `project.yml`, `design/`.
-- Depois de build/release, apagar `build.noindex/` e DerivedData; o app instalado fica só em `~/Applications/<App>.app`.
-- Distribuição: <PREENCHER: sem assinatura (uso pessoal) | notarização>.
-- <PREENCHER: convenções específicas deste projeto>
+- Estrutura: `DevDeck/` (código), `DevDeckTests/`, `project.yml`, `design/`.
+- Depois de build/release, apagar `build.noindex/` e DerivedData; o app instalado fica só em `~/Applications/DevDeck.app`.
+- Distribuição: uso pessoal, assinatura Apple Development local, sem notarização.
+- Popover: a lista não mede altura (PreferenceKey e ViewThatFits falham no MenuBarExtra); até 8 linhas sem scroll, acima ScrollView de 360 pt.
+- Token e rede só atrás de protocolo (`KeychainStore`, `VercelClient`, `GitHubClient`); testes usam os fakes de `DevDeckTests`.
 
 ## Notas do projeto
 - Brief do projeto: [docs/brief.md](docs/brief.md).
