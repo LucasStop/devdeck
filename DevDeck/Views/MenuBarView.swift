@@ -31,14 +31,15 @@ struct MenuBarView: View {
             VStack(alignment: .leading, spacing: 8) {
                 tabPicker(model)
                 searchField
-                // Altura = conteúdo (inclusive avisos e vazio), até 360 pt; o rodapé fica fora do scroll.
-                // Cabe em 360 pt: sem scroll, na altura do conteúdo; senão rola.
-                // (A medição por PreferenceKey ficava em 0 no MenuBarExtra e escondia a lista.)
-                ViewThatFits(in: .vertical) {
-                    list(model)
+                // Até 8 linhas: lista sem scroll, na altura natural. Acima disso: ScrollView de 360 pt.
+                // Sem medir altura: PreferenceKey não atravessa o ScrollView no macOS e ViewThatFits
+                // escolhia o ScrollView com a altura pequena proposta pelo MenuBarExtra (lista sumia).
+                if model.listUnits(for: tab, query: query) > 8 {
                     ScrollView { list(model) }
+                        .frame(height: 360)
+                } else {
+                    list(model)
                 }
-                .frame(maxHeight: 360)
                 Divider()
                 footer(model)
             }

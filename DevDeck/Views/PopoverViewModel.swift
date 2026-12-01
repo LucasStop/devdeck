@@ -211,6 +211,18 @@ final class PopoverViewModel {
         opener.open(url)
     }
 
+    /// Linhas que a aba ocupa, para decidir se a lista precisa rolar. Aviso ou vazio conta 1;
+    /// linha expandida conta como 4 a mais.
+    func listUnits(for tab: PopoverTab, query: String) -> Int {
+        let rows: Int = switch tab {
+        case .vercel:
+            if case let .rows(items) = deploymentSection(matching: query) { items.count } else { 1 }
+        case .github:
+            if case let .rows(items) = pullRequestSection(matching: query) { items.count } else { 1 }
+        }
+        return rows + (store.expansion.expanded == nil ? 0 : 4)
+    }
+
     func isExpanded(_ key: LineKey) -> Bool {
         store.expansion.expanded == key
     }
