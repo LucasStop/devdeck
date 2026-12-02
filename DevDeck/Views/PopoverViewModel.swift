@@ -76,9 +76,8 @@ enum SourceFailureMessage {
         case .accessDenied?:
             return "O token \(tokenOwner) não tem acesso (SSO ou política da organização). "
                 + "Autorize o token na organização ou gere outro."
-        case let .rateLimited(retryAfter)?:
-            let wait = retryAfter.map { "em \(Int($0.rounded(.up))) s" } ?? "em instantes"
-            return "O limite de uso \(tokenOwner) foi atingido. Tente de novo \(wait)."
+        case .rateLimited?:
+            return "O limite de uso \(tokenOwner) foi atingido. O app tenta de novo sozinho."
         default:
             return "Tente de novo em instantes."
         }

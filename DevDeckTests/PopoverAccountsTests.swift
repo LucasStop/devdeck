@@ -120,10 +120,10 @@ struct PopoverAccountsTests {
         #expect(model.pullRequestCount == 1)
     }
 
-    @Test("Mensagem de limite de taxa diz quanto esperar")
+    @Test("Mensagem de limite de taxa diz que o app tenta de novo sozinho")
     func rateLimitedTextShowsWait() {
         let text = SourceFailureMessage.partialText(scope: "acme", error: APIError.rateLimited(retryAfter: 42))
 
-        #expect(text.contains("Tente de novo em 42 s."))
+        #expect(text.contains("tenta de novo sozinho"))
     }
 }

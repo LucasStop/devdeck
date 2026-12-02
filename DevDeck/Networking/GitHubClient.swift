@@ -29,18 +29,19 @@ struct GitHubClient: GitHubClientProtocol, Sendable {
     }
 
     func fetchPullRequests(token: String) async throws -> [PullRequest] {
-        async let authored = searchPullRequests(
+        // Em sequência: buscas concorrentes ajudam a disparar o limite secundário do GitHub.
+        let authored = try await searchPullRequests(
             query: "is:pr is:open author:@me",
             role: .authored,
             token: token
         )
-        async let reviewRequested = searchPullRequests(
+        let reviewRequested = try await searchPullRequests(
             query: "is:pr is:open review-requested:@me",
             role: .reviewRequested,
             token: token
         )
 
-        let combined = try await authored + reviewRequested
+        let combined = authored + reviewRequested
         var seen = Set<Int>()
         return combined
             .filter { seen.insert($0.id).inserted }

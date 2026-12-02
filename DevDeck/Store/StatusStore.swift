@@ -59,6 +59,8 @@ final class StatusStore {
     private(set) var pullRequests: [PullRequest] = []
     private(set) var lastRefreshAt: Date?
     private var lastPullRequestsFetchAt: Date?
+    /// Até quando a busca de PRs fica parada por limite de taxa (vale também para Recarregar e agendador).
+    private(set) var pullRequestsBackoff = GitHubBackoff()
     private(set) var isRefreshing = false
     /// Linha expandida do popover (D06). Recarregada a cada `refresh()`.
     let expansion: ExpandedLineStore
@@ -107,8 +109,10 @@ final class StatusStore {
         isRefreshing = true
         defer { isRefreshing = false }
 
-        let reusePullRequests = window > 0 && !pullRequestsOutcome.isFailed && !pullRequestAccounts.isEmpty
+        let backedOff = pullRequestsBackoff.isActive
+        let recentlyFetched = window > 0 && !pullRequestsOutcome.isFailed
             && lastPullRequestsFetchAt.map { Date().timeIntervalSince($0) < window } == true
+        let reusePullRequests = !pullRequestAccounts.isEmpty && (backedOff || recentlyFetched)
         async let deploymentsLoaded = loadDeployments()
         let deploymentResults = await deploymentsLoaded
         let pullRequestResults: [AccountOutcome<[PullRequest]>]
@@ -117,6 +121,9 @@ final class StatusStore {
         } else {
             pullRequestResults = await loadPullRequests()
             lastPullRequestsFetchAt = Date()
+            pullRequestsBackoff.record(errors: pullRequestResults.flatMap {
+                ($0.outcome.error.map { [$0] } ?? []) + $0.partialErrors.map(\.error)
+            })
         }
 
         deploymentAccounts = deploymentResults
@@ -142,13 +149,8 @@ final class StatusStore {
         await expansion.refresh(deployments: deployments, pullRequests: pullRequests)
     }
 
-    /// Espera entre refreshes com o popover aberto: 15 s, ou o que o GitHub pediu depois de um limite de taxa.
-    var liveRefreshDelay: TimeInterval {
-        if case let .rateLimited(retryAfter)? = pullRequestsOutcome.error as? APIError {
-            return max(15, retryAfter ?? 60)
-        }
-        return 15
-    }
+    /// Espera entre refreshes com o popover aberto: 15 s, ou o que falta do backoff do GitHub.
+    var liveRefreshDelay: TimeInterval { max(15, pullRequestsBackoff.remaining) }
 
     private func markedCount(_ service: AccountService, _ count: (AccountSelection) -> Int) -> Int {
         settings.accounts(for: service).reduce(0) { $0 + count(settings.selection(for: $1.id)) }
