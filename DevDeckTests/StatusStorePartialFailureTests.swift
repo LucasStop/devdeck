@@ -47,4 +47,24 @@ struct StatusStorePartialFailureTests {
 
         #expect(store.liveRefreshDelay == 90)
     }
+
+    @Test("Refresh rápido reaproveita os PRs buscados há pouco; sem janela, busca de novo")
+    func throttledRefreshReusesPullRequests() async throws {
+        let calls = CallLog()
+        let store = Self.makeStore(
+            github: FakeGitHubClient(
+                pullRequests: [try makePullRequest(id: 1, number: 1, repository: "acme/devdeck", role: .authored)],
+                searchCalls: calls
+            ),
+            settings: makeSettings(repositories: ["acme/devdeck"])
+        )
+
+        await store.refresh()
+        await store.refresh(reusingPullRequestsWithin: 60)
+        #expect(calls.count == 1)
+        #expect(store.pullRequests.map(\.id) == [1])
+
+        await store.refresh()
+        #expect(calls.count == 2)
+    }
 }
