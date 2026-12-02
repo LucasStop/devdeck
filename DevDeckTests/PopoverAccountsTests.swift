@@ -95,4 +95,35 @@ struct PopoverAccountsTests {
             Issue.record("a seção deveria mostrar o erro quando todas as contas falham")
         }
     }
+
+    @Test("Aviso por org sem acesso: nomeia a org, diz o que fazer e não manda tentar de novo")
+    func partialOrganizationWarning() async throws {
+        let settings = makeSettings(repositories: ["acme/devdeck"], organizations: ["blocked-org"])
+        let store = StatusStore(
+            keychain: FakeKeychainStore([.github: "github-test"]),
+            vercel: FakeVercelClient(),
+            github: FakeGitHubClient(
+                pullRequests: [try makePullRequest(id: 1, number: 1, repository: "acme/devdeck", role: .authored)],
+                organizationErrors: ["blocked-org": APIError.accessDenied(reason: "SAML enforcement")]
+            ),
+            settings: settings
+        )
+        await store.refresh()
+        let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
+
+        let warnings = model.accountWarnings(for: .github)
+
+        #expect(warnings.count == 1)
+        #expect(warnings[0].hasPrefix("blocked-org: não deu para buscar (403)."))
+        #expect(warnings[0].contains("Autorize o token"))
+        #expect(warnings[0].contains("Tente de novo") == false)
+        #expect(model.pullRequestCount == 1)
+    }
+
+    @Test("Mensagem de limite de taxa diz quanto esperar")
+    func rateLimitedTextShowsWait() {
+        let text = SourceFailureMessage.partialText(scope: "acme", error: APIError.rateLimited(retryAfter: 42))
+
+        #expect(text.contains("Tente de novo em 42 s."))
+    }
 }

@@ -116,7 +116,7 @@ Por componente, registrar em `design/components.md` (ou Storybook) a anatomia e 
 - Carregamento: <PREENCHER: skeleton | spinner | barra, e a partir de quantos ms>
 - Contas (Ajustes, D07): a lista de contas fica no topo de cada aba de serviço. Adicionar e remover mexem no rascunho e só valem no Salvar; remover pede confirmação ("Remover conta?"). O token nunca volta para o campo: depois de salvo, o campo fica vazio e a lista mostra o estado. Rótulo livre por conta, com "Pessoal" como padrão da conta migrada.
 - Estado vazio: explica o que é a área e oferece a próxima ação.
-- Estado de erro: diz o que houve, o que fazer e permite tentar de novo.
+- Estado de erro: diz o que houve, o que fazer e permite tentar de novo. Quando a causa é permissão (SSO ou política da organização), não manda tentar de novo: diz que o token não tem acesso e que é preciso autorizá-lo na organização ou gerar outro. Falha de uma parte (uma organização) vira aviso acima da lista, sem apagar o resto.
 - Navegação: <PREENCHER: estrutura, profundidade máxima, onde fica a ação principal>
 - Tabelas e listas: <PREENCHER: ordenação, paginação, busca, seleção em massa>
 - Responsividade: <PREENCHER: o que reflui, o que esconde, o que vira outro componente>

@@ -42,6 +42,54 @@ struct APIClientTests {
         }
     }
 
+    @Test("Maps HTTP 403 with a secondary rate limit body to rateLimited, even without headers")
+    func mapsSecondaryRateLimitBodyOn403() async throws {
+        let client = makeStatusClient(
+            statusCode: 403,
+            body: #"{"message":"You have exceeded a secondary rate limit. Please wait a few minutes."}"#
+        )
+        let url = try #require(URL(string: "https://example.test/search"))
+
+        await #expect(throws: APIError.rateLimited(retryAfter: 60)) {
+            let _: SamplePayload = try await client.send(URLRequest(url: url))
+        }
+    }
+
+    @Test("Maps HTTP 403 with X-GitHub-SSO to accessDenied")
+    func mapsSSOHeaderOn403() async throws {
+        let client = makeStatusClient(
+            statusCode: 403,
+            headers: ["X-GitHub-SSO": "required; url=https://github.com/orgs/acme/sso"],
+            body: #"{"message":"Resource protected by organization SAML enforcement."}"#
+        )
+        let url = try #require(URL(string: "https://example.test/search"))
+
+        await #expect(throws: APIError.accessDenied(reason: "Resource protected by organization SAML enforcement.")) {
+            let _: SamplePayload = try await client.send(URLRequest(url: url))
+        }
+    }
+
+    @Test("Maps HTTP 403 whose body says the org forbids the token to accessDenied")
+    func mapsOrganizationPolicyOn403() async throws {
+        let message = "The acme organization forbids access via a personal access token (classic)."
+        let client = makeStatusClient(statusCode: 403, body: #"{"message":"\#(message)"}"#)
+        let url = try #require(URL(string: "https://example.test/search"))
+
+        await #expect(throws: APIError.accessDenied(reason: message)) {
+            let _: SamplePayload = try await client.send(URLRequest(url: url))
+        }
+    }
+
+    @Test("Maps HTTP 403 with an unrelated body to forbidden")
+    func mapsUnknownForbiddenBody() async throws {
+        let client = makeStatusClient(statusCode: 403, body: #"{"message":"Not allowed."}"#)
+        let url = try #require(URL(string: "https://example.test/search"))
+
+        await #expect(throws: APIError.forbidden) {
+            let _: SamplePayload = try await client.send(URLRequest(url: url))
+        }
+    }
+
     @Test("Maps HTTP 403 with X-RateLimit-Remaining 0 to rateLimited")
     func mapsGitHubPrimaryRateLimitOn403() async throws {
         let client = makeStatusClient(
@@ -141,7 +189,8 @@ struct APIClientTests {
 
     private func makeStatusClient(
         statusCode: Int,
-        headers: [String: String] = [:]
+        headers: [String: String] = [:],
+        body: String = ""
     ) -> APIClient {
         let session = StubURLProtocol.makeSession { request in
             let response = try makeHTTPResponse(
@@ -149,7 +198,7 @@ struct APIClientTests {
                 statusCode: statusCode,
                 headers: headers
             )
-            return (response, Data())
+            return (response, Data(body.utf8))
         }
         return APIClient(httpClient: session)
     }

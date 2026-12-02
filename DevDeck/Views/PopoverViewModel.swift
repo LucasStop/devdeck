@@ -58,17 +58,37 @@ enum SourceFailureMessage {
     static func text(resource: String, tokenOwner: String, error: any Error) -> String {
         let head = statusCode(for: error).map { "Não deu para buscar \(resource) (\($0))." }
             ?? "Não deu para buscar \(resource)."
-        let tail = (error as? APIError) == .unauthorized
-            ? "O token \(tokenOwner) expirou ou foi revogado."
-            : "Tente de novo em instantes."
-        return "\(head) \(tail)"
+        return "\(head) \(tail(tokenOwner: tokenOwner, error: error))"
+    }
+
+    /// Texto de uma parte da busca que falhou enquanto as outras carregaram (ex.: uma organização).
+    static func partialText(scope: String, error: any Error) -> String {
+        let head = statusCode(for: error).map { "\(scope): não deu para buscar (\($0))." }
+            ?? "\(scope): não deu para buscar."
+        return "\(head) \(tail(tokenOwner: "do GitHub", error: error))"
+    }
+
+    /// Só o que ajuda: permissão e token pedem uma ação do usuário, o resto pede tempo.
+    private static func tail(tokenOwner: String, error: any Error) -> String {
+        switch error as? APIError {
+        case .unauthorized?:
+            return "O token \(tokenOwner) expirou ou foi revogado."
+        case .accessDenied?:
+            return "O token \(tokenOwner) não tem acesso (SSO ou política da organização). "
+                + "Autorize o token na organização ou gere outro."
+        case let .rateLimited(retryAfter)?:
+            let wait = retryAfter.map { "em \(Int($0.rounded(.up))) s" } ?? "em instantes"
+            return "O limite de uso \(tokenOwner) foi atingido. Tente de novo \(wait)."
+        default:
+            return "Tente de novo em instantes."
+        }
     }
 
     private static func statusCode(for error: any Error) -> Int? {
         guard let apiError = error as? APIError else { return nil }
         switch apiError {
         case .unauthorized: return 401
-        case .forbidden: return 403
+        case .forbidden, .accessDenied: return 403
         case .rateLimited: return 429
         case let .serverError(statusCode: code): return code
         case let .httpError(statusCode: code): return code
@@ -186,7 +206,7 @@ final class PopoverViewModel {
                 service: .vercel,
                 resource: "os deploys",
                 tokenOwner: "da Vercel"
-            )
+            ) + partialMessages(store.deploymentAccounts, service: .vercel)
         case .github:
             guard !store.pullRequestAccounts.allSatisfy({ $0.outcome.isFailed }) else { return [] }
             return failureMessages(
@@ -194,7 +214,7 @@ final class PopoverViewModel {
                 service: .github,
                 resource: "os PRs",
                 tokenOwner: "do GitHub"
-            )
+            ) + partialMessages(store.pullRequestAccounts, service: .github)
         }
     }
 
@@ -277,6 +297,20 @@ final class PopoverViewModel {
             let text = SourceFailureMessage.text(resource: resource, tokenOwner: tokenOwner, error: error)
             guard let label = store.sharedAccountLabel(for: entry.account.id, service: service) else { return text }
             return "\(label): \(text)"
+        }
+    }
+
+    /// Aviso de cada parte que falhou numa conta que carregou o resto. Mesmo prefixo de conta do `failureMessages`.
+    private func partialMessages<Value: Sendable>(
+        _ accounts: [AccountOutcome<Value>],
+        service: AccountService
+    ) -> [String] {
+        accounts.flatMap { entry in
+            entry.partialErrors.map { partial in
+                let text = SourceFailureMessage.partialText(scope: partial.scope, error: partial.error)
+                guard let label = store.sharedAccountLabel(for: entry.account.id, service: service) else { return text }
+                return "\(label): \(text)"
+            }
         }
     }
 
