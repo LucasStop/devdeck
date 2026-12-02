@@ -31,6 +31,15 @@ enum SourceOutcome<Value: Sendable>: Sendable {
 struct AccountOutcome<Value: Sendable>: Sendable {
     let account: Account
     let outcome: SourceOutcome<Value>
+    /// Partes da busca que falharam enquanto outras carregaram (ex.: uma organização sem acesso).
+    /// A conta continua `loaded` com o que veio; o popover mostra um aviso por escopo.
+    var partialErrors: [ScopedError] = []
+}
+
+/// Falha de uma parte da busca de uma conta, com o nome da parte (login da organização, "repositórios").
+struct ScopedError: Sendable {
+    let scope: String
+    let error: any Error
 }
 
 @MainActor
@@ -120,6 +129,14 @@ final class StatusStore {
             }
         }
         await expansion.refresh(deployments: deployments, pullRequests: pullRequests)
+    }
+
+    /// Espera entre refreshes com o popover aberto: 15 s, ou o que o GitHub pediu depois de um limite de taxa.
+    var liveRefreshDelay: TimeInterval {
+        if case let .rateLimited(retryAfter)? = pullRequestsOutcome.error as? APIError {
+            return max(15, retryAfter ?? 60)
+        }
+        return 15
     }
 
     private func markedCount(_ service: AccountService, _ count: (AccountSelection) -> Int) -> Int {
@@ -248,24 +265,37 @@ final class StatusStore {
         guard !repositories.isEmpty || !organizations.isEmpty else {
             return AccountOutcome(account: job.account, outcome: .loaded([]))
         }
-        do {
-            var pullRequests: [PullRequest] = []
-            if !repositories.isEmpty {
+        // Cada fonte (busca dos repositórios e uma por organização) falha sozinha: o erro de uma org
+        // não apaga os PRs das outras fontes. Só falha a conta se nenhuma fonte carregou.
+        var pullRequests: [PullRequest] = []
+        var partialErrors: [ScopedError] = []
+        var loadedSources = 0
+        if !repositories.isEmpty {
+            do {
                 pullRequests += try await client.fetchPullRequests(token: job.token)
                     .filter { repositories.contains($0.repository) }
+                loadedSources += 1
+            } catch {
+                partialErrors.append(ScopedError(scope: "repositórios", error: error))
             }
-            for login in organizations.sorted() {
-                pullRequests += try await client.fetchOrganizationPullRequests(login: login, token: job.token)
-            }
-            let tagged = pullRequests.map { pullRequest in
-                var copy = pullRequest
-                copy.accountId = job.account.id
-                return copy
-            }
-            return AccountOutcome(account: job.account, outcome: .loaded(tagged))
-        } catch {
-            return AccountOutcome(account: job.account, outcome: .failed(error))
         }
+        for login in organizations.sorted() {
+            do {
+                pullRequests += try await client.fetchOrganizationPullRequests(login: login, token: job.token)
+                loadedSources += 1
+            } catch {
+                partialErrors.append(ScopedError(scope: login, error: error))
+            }
+        }
+        if loadedSources == 0, let first = partialErrors.first {
+            return AccountOutcome(account: job.account, outcome: .failed(first.error))
+        }
+        let tagged = pullRequests.map { pullRequest in
+            var copy = pullRequest
+            copy.accountId = job.account.id
+            return copy
+        }
+        return AccountOutcome(account: job.account, outcome: .loaded(tagged), partialErrors: partialErrors)
     }
 
     /// Ordem da lista de contas, para o aviso por conta sair sempre na mesma ordem.
