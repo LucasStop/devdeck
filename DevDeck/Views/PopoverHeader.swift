@@ -16,6 +16,8 @@ struct PopoverTabPicker: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
+        // Ocupa a largura toda do popover, alinhada ao campo de busca; sem isso fica no tamanho do conteúdo.
+        .frame(maxWidth: .infinity)
     }
 }
 
