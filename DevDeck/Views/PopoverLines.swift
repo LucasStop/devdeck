@@ -60,6 +60,41 @@ struct PullRequestLineView: View {
     }
 }
 
+/// Linha de execução de workflow da aba Workflows (D08). Toque abre a execução no navegador; não expande.
+struct WorkflowLineView: View {
+    let row: WorkflowRow
+    let model: PopoverViewModel
+
+    var body: some View {
+        Button {
+            model.open(row.url)
+        } label: {
+            HStack(spacing: 10) {
+                IconBadge(symbol: row.symbolName, tint: .purple)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.title)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(1)
+                    Text(row.detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text(row.timeLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(row.title), \(row.detail), \(row.timeLabel)")
+        .accessibilityHint("Abre a execução no navegador")
+    }
+}
+
 /// Cabeçalho de uma linha que expande: a linha recolhida e, abaixo, a área expandida.
 struct ExpandableLine<Content: View>: View {
     let key: LineKey

@@ -10,6 +10,8 @@ protocol GitHubClientProtocol: Sendable {
     func fetchCheckRuns(repository: String, sha: String, token: String) async throws -> [CheckRun]
     /// Login da conta do token (`GET /user`). Usado para validar o token e mostrar o nome da conta.
     func fetchLogin(token: String) async throws -> String
+    /// Execuções de workflow em andamento de `owner/repo`. `etag` da resposta anterior: 304 vira `.notModified`.
+    func fetchWorkflowRuns(repository: String, token: String, etag: String?) async throws -> WorkflowRunsResult
 }
 
 struct GitHubClient: GitHubClientProtocol, Sendable {
@@ -112,6 +114,49 @@ struct GitHubClient: GitHubClientProtocol, Sendable {
             throw APIError.decodingFailed("GitHub user missing login")
         }
         return user.login
+    }
+
+    /// Sem filtro de status na chamada (o GitHub aceita um por vez): pega as 20 mais recentes e mantém
+    /// só as em andamento. Com `If-None-Match`, 304 não gasta a cota primária.
+    func fetchWorkflowRuns(repository: String, token: String, etag: String?) async throws -> WorkflowRunsResult {
+        var request = try makeRequest(
+            path: "/repos/\(repository)/actions/runs",
+            queryItems: [URLQueryItem(name: "per_page", value: "20")],
+            token: token
+        )
+        if let etag { request.setValue(etag, forHTTPHeaderField: "If-None-Match") }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let response: ConditionalResponse<WorkflowRunsResponse> = try await apiClient.sendConditional(
+            request,
+            decoder: decoder
+        )
+        switch response {
+        case .notModified:
+            return .notModified
+        case let .modified(body, etag):
+            let runs = try body.workflowRuns.compactMap { try Self.mapWorkflowRun($0, repository: repository) }
+            return .runs(runs, etag: etag)
+        }
+    }
+
+    private static func mapWorkflowRun(_ item: WorkflowRunDTO, repository: String) throws -> WorkflowRun? {
+        guard let status = WorkflowRunStatus(rawValue: item.status) else { return nil }
+        guard let url = URL(string: item.htmlUrl),
+              url.scheme?.lowercased() == "https",
+              url.host?.isEmpty == false else {
+            throw APIError.decodingFailed("GitHub workflow run missing valid https html_url")
+        }
+        return WorkflowRun(
+            id: item.id,
+            workflow: item.name ?? "Workflow",
+            repository: repository,
+            branch: item.headBranch ?? "-",
+            event: item.event,
+            status: status,
+            startedAt: item.runStartedAt ?? item.createdAt,
+            url: url
+        )
     }
 
     /// Conclusões que não passam viram `.failed`; as que não contam como falha viram `.neutral`/`.skipped`.
@@ -294,5 +339,35 @@ private struct CheckRunDTO: Decodable, Sendable {
         case conclusion
         case startedAt = "started_at"
         case completedAt = "completed_at"
+    }
+}
+
+private struct WorkflowRunsResponse: Decodable, Sendable {
+    let workflowRuns: [WorkflowRunDTO]
+
+    enum CodingKeys: String, CodingKey {
+        case workflowRuns = "workflow_runs"
+    }
+}
+
+private struct WorkflowRunDTO: Decodable, Sendable {
+    let id: Int
+    let name: String?
+    let headBranch: String?
+    let event: String
+    let status: String
+    let htmlUrl: String
+    let createdAt: Date
+    let runStartedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case name
+        case headBranch = "head_branch"
+        case event
+        case status
+        case htmlUrl = "html_url"
+        case createdAt = "created_at"
+        case runStartedAt = "run_started_at"
     }
 }

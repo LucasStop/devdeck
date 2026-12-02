@@ -1,16 +1,21 @@
 import AppKit
 import SwiftUI
 
-/// Popover da menu bar (D01 v2): abas Vercel e GitHub com contagem, busca da aba ativa,
+/// Popover da menu bar (D01 v2, D08): abas Vercel, GitHub e Workflows com contagem, busca da aba ativa,
 /// lista com a altura do conteúdo (até 360 pt; acima disso rola) e rodapé sempre visível.
 /// Linhas expansíveis (D06) em `PopoverLines.swift`.
 struct MenuBarView: View {
     let store: StatusStore
 
     @Environment(\.openSettings) private var openSettings
-    @State private var tab: PopoverTab = .vercel
+    @State private var tab: PopoverTab
     @State private var query = ""
     private let opener = SystemURLOpener()
+
+    init(store: StatusStore, initialTab: PopoverTab = .vercel) {
+        self.store = store
+        _tab = State(initialValue: initialTab)
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -18,19 +23,27 @@ struct MenuBarView: View {
         }
         .padding(8)
         .frame(width: 360)
-        .onChange(of: tab) { _, _ in query = "" }
+        .onChange(of: tab) { _, newTab in
+            query = ""
+            // A aba Workflows só busca enquanto está aberta (zero custo fora dela).
+            if newTab == .workflows { Task { await store.refreshWorkflows() } }
+        }
         // App de menu bar (LSUIElement) não fica ativo sozinho: sem isso o campo de busca não recebe teclado.
         .onAppear { NSApplication.shared.activate() }
         // Ao vivo: atualiza ao abrir e a cada 15 s enquanto o popover está aberto (app ativo). Deploys a cada ciclo; PRs no máximo a cada 120 s (limite de busca do GitHub).
         .task {
-            if !store.isRefreshing { await store.refresh(reusingPullRequestsWithin: 120) }
+            if !store.isRefreshing { await refreshLive() }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(store.liveRefreshDelay))
-                if NSApplication.shared.isActive, !store.isRefreshing {
-                    await store.refresh(reusingPullRequestsWithin: 120)
-                }
+                if NSApplication.shared.isActive, !store.isRefreshing { await refreshLive() }
             }
         }
+    }
+
+    /// Ciclo do popover aberto. Workflows só entra com a aba aberta e respeita a própria janela de 120 s.
+    private func refreshLive() async {
+        await store.refresh(reusingPullRequestsWithin: 120)
+        if tab == .workflows { await store.refreshWorkflows() }
     }
 
     @ViewBuilder
@@ -62,6 +75,7 @@ struct MenuBarView: View {
         Picker("Fonte", selection: $tab) {
             Text("Vercel \(model.deploymentCount)").tag(PopoverTab.vercel)
             Text("GitHub \(model.pullRequestCount)").tag(PopoverTab.github)
+            Text(model.workflowCount.map { "Workflows \($0)" } ?? "Workflows").tag(PopoverTab.workflows)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -75,7 +89,7 @@ struct MenuBarView: View {
             TextField(
                 "",
                 text: $query,
-                prompt: Text(tab == .vercel ? "Buscar projeto" : "Buscar PR ou repositório")
+                prompt: Text(searchPrompt)
             )
             .textFieldStyle(.plain)
             .labelsHidden()
@@ -83,6 +97,14 @@ struct MenuBarView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var searchPrompt: String {
+        switch tab {
+        case .vercel: "Buscar projeto"
+        case .github: "Buscar PR ou repositório"
+        case .workflows: "Buscar workflow, repositório ou branch"
+        }
     }
 
     // MARK: - Listas
@@ -108,6 +130,8 @@ struct MenuBarView: View {
                 deploymentList(model.deploymentSection(matching: query), model)
             case .github:
                 pullRequestList(model.pullRequestSection(matching: query), model)
+            case .workflows:
+                workflowList(model.workflowSection(matching: query), model)
             }
         }
     }
@@ -117,6 +141,8 @@ struct MenuBarView: View {
         switch section {
         case .notConfigured:
             notice("Token da Vercel não configurado.")
+        case .loading:
+            emptyText("Consultando…")
         case .nothingMarked:
             notice("Nenhum projeto marcado. Escolha em Ajustes.")
         case let .failed(message):
@@ -137,6 +163,8 @@ struct MenuBarView: View {
         switch section {
         case .notConfigured:
             notice("Token do GitHub não configurado.")
+        case .loading:
+            emptyText("Consultando…")
         case .nothingMarked:
             notice("Nenhum repositório marcado. Escolha em Ajustes.")
         case let .failed(message):
@@ -148,6 +176,28 @@ struct MenuBarView: View {
         case let .rows(rows):
             ForEach(rows) { row in
                 PullRequestLineView(row: row, model: model)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func workflowList(_ section: SourceSection<WorkflowRow>, _ model: PopoverViewModel) -> some View {
+        switch section {
+        case .notConfigured:
+            notice("Token do GitHub não configurado.")
+        case .loading:
+            emptyText("Consultando…")
+        case .nothingMarked:
+            notice("Nenhum repositório marcado. Escolha em Ajustes.")
+        case let .failed(message):
+            errorBlock(message)
+        case .empty:
+            emptyText("Nenhum workflow em andamento.")
+        case .noMatch:
+            emptyText("Nenhum resultado para a busca.")
+        case let .rows(rows):
+            ForEach(rows) { row in
+                WorkflowLineView(row: row, model: model)
             }
         }
     }
@@ -229,7 +279,10 @@ struct MenuBarView: View {
     // MARK: - Ações
 
     private func refresh() {
-        Task { await store.refresh() }
+        Task {
+            await store.refresh()
+            if tab == .workflows { await store.refreshWorkflows(force: true) }
+        }
     }
 
     private func showSettings() {

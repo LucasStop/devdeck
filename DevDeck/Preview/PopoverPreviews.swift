@@ -34,6 +34,18 @@ private struct ExpandedMenuBarPreview: View {
     MenuBarView(store: PreviewData.makeErrorStore())
 }
 
+#Preview("Popover — Workflows") {
+    MenuBarView(store: PreviewData.makePopulatedStore(), initialTab: .workflows)
+}
+
+#Preview("Popover — Workflows vazio") {
+    MenuBarView(store: PreviewData.makeEmptyStore(), initialTab: .workflows)
+}
+
+#Preview("Popover — Workflows erro parcial") {
+    MenuBarView(store: PreviewData.makeWorkflowPartialErrorStore(), initialTab: .workflows)
+}
+
 #Preview("Popover — Linha expandida") {
     ExpandedMenuBarPreview(
         store: PreviewData.makePopulatedStore(),

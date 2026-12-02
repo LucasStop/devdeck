@@ -94,12 +94,33 @@ struct FakeGitHubClient: GitHubClientProtocol {
     var checkRunsError: (any Error)?
     /// Registra cada `fetchPullRequests` (busca de PRs dos repositórios).
     var searchCalls = CallLog()
+    /// Execuções em andamento por `owner/repo`; erro por repositório falha só aquele repositório.
+    var workflowRuns: [String: [WorkflowRun]] = [:]
+    var workflowErrors: [String: any Error] = [:]
+    /// ETag que o "servidor" devolve por repositório; se o cliente mandar o mesmo, responde 304.
+    var workflowETags: [String: String] = [:]
+    /// Pausa dentro de cada chamada, para os testes de paralelismo.
+    var workflowDelay: Duration?
+    var workflowCalls = CallLog()
+    var workflowProbe = ConcurrencyProbe()
     let headShaCalls = CallLog()
     let checkRunCalls = CallLog()
 
     func fetchLogin(token: String) async throws -> String {
         guard let login = logins[token], !failingTokens.contains(token) else { throw FakeFailure() }
         return login
+    }
+
+    func fetchWorkflowRuns(repository: String, token: String, etag: String?) async throws -> WorkflowRunsResult {
+        workflowCalls.record(repository)
+        workflowProbe.enter()
+        defer { workflowProbe.leave() }
+        if let workflowDelay { try await Task.sleep(for: workflowDelay) }
+        if failingTokens.contains(token) { throw FakeFailure() }
+        if let error { throw error }
+        if let failure = workflowErrors[repository] { throw failure }
+        if let etag, etag == workflowETags[repository] { return .notModified }
+        return .runs(workflowRuns[repository] ?? [], etag: workflowETags[repository])
     }
 
     func fetchPullRequests(token: String) async throws -> [PullRequest] {
@@ -139,6 +160,26 @@ struct FakeGitHubClient: GitHubClientProtocol {
         checkRunCalls.record(sha)
         if let checkRunsError { throw checkRunsError }
         return checkRuns[sha] ?? []
+    }
+}
+
+/// Mede quantas chamadas rodam ao mesmo tempo (pico), para o limite de paralelismo da aba Workflows.
+final class ConcurrencyProbe: @unchecked Sendable {
+    private let lock = NSLock()
+    private var active = 0
+    private(set) var peak = 0
+
+    func enter() {
+        lock.lock()
+        active += 1
+        peak = max(peak, active)
+        lock.unlock()
+    }
+
+    func leave() {
+        lock.lock()
+        active -= 1
+        lock.unlock()
     }
 }
 

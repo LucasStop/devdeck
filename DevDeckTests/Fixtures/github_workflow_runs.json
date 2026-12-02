@@ -1,0 +1,35 @@
+{
+  "total_count": 5,
+  "workflow_runs": [
+    {
+      "id": 7001, "name": "CI", "head_branch": "feat/workflows", "event": "pull_request",
+      "status": "in_progress", "conclusion": null,
+      "html_url": "https://github.com/acme/devdeck/actions/runs/7001",
+      "created_at": "2026-12-02T12:00:00Z", "run_started_at": "2026-12-02T12:00:30Z"
+    },
+    {
+      "id": 7002, "name": "Lint", "head_branch": "main", "event": "push",
+      "status": "queued", "conclusion": null,
+      "html_url": "https://github.com/acme/devdeck/actions/runs/7002",
+      "created_at": "2026-12-02T12:01:00Z", "run_started_at": null
+    },
+    {
+      "id": 7003, "name": "Deploy", "head_branch": "main", "event": "push",
+      "status": "completed", "conclusion": "success",
+      "html_url": "https://github.com/acme/devdeck/actions/runs/7003",
+      "created_at": "2026-12-02T11:00:00Z", "run_started_at": "2026-12-02T11:00:05Z"
+    },
+    {
+      "id": 7004, "name": null, "head_branch": null, "event": "schedule",
+      "status": "waiting", "conclusion": null,
+      "html_url": "https://github.com/acme/devdeck/actions/runs/7004",
+      "created_at": "2026-12-02T12:02:00Z", "run_started_at": null
+    },
+    {
+      "id": 7005, "name": "Release", "head_branch": "main", "event": "push",
+      "status": "requested", "conclusion": null,
+      "html_url": "https://github.com/acme/devdeck/actions/runs/7005",
+      "created_at": "2026-12-02T12:03:00Z", "run_started_at": null
+    }
+  ]
+}
