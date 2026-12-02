@@ -58,6 +58,7 @@ final class StatusStore {
     private(set) var deployments: [Deployment] = []
     private(set) var pullRequests: [PullRequest] = []
     private(set) var lastRefreshAt: Date?
+    private var lastPullRequestsFetchAt: Date?
     private(set) var isRefreshing = false
     /// Linha expandida do popover (D06). Recarregada a cada `refresh()`.
     let expansion: ExpandedLineStore
@@ -99,14 +100,24 @@ final class StatusStore {
         await expansion.toggle(key, deployments: deployments, pullRequests: pullRequests)
     }
 
-    func refresh() async {
+    /// `reusingPullRequestsWithin`: se a última busca de PRs for mais recente que isso (e tiver dado certo),
+    /// reaproveita o resultado. A busca do GitHub tem limite de 30 por minuto; o refresh rápido do popover
+    /// aberto atualiza só os deploys. Agendador e botões chamam sem janela e sempre buscam.
+    func refresh(reusingPullRequestsWithin window: TimeInterval = 0) async {
         isRefreshing = true
         defer { isRefreshing = false }
 
+        let reusePullRequests = window > 0 && !pullRequestsOutcome.isFailed && !pullRequestAccounts.isEmpty
+            && lastPullRequestsFetchAt.map { Date().timeIntervalSince($0) < window } == true
         async let deploymentsLoaded = loadDeployments()
-        async let pullRequestsLoaded = loadPullRequests()
         let deploymentResults = await deploymentsLoaded
-        let pullRequestResults = await pullRequestsLoaded
+        let pullRequestResults: [AccountOutcome<[PullRequest]>]
+        if reusePullRequests {
+            pullRequestResults = pullRequestAccounts
+        } else {
+            pullRequestResults = await loadPullRequests()
+            lastPullRequestsFetchAt = Date()
+        }
 
         deploymentAccounts = deploymentResults
         pullRequestAccounts = pullRequestResults

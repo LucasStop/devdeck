@@ -92,6 +92,8 @@ struct FakeGitHubClient: GitHubClientProtocol {
     /// Check runs por sha.
     var checkRuns: [String: [CheckRun]] = [:]
     var checkRunsError: (any Error)?
+    /// Registra cada `fetchPullRequests` (busca de PRs dos repositórios).
+    var searchCalls = CallLog()
     let headShaCalls = CallLog()
     let checkRunCalls = CallLog()
 
@@ -102,6 +104,7 @@ struct FakeGitHubClient: GitHubClientProtocol {
 
     func fetchPullRequests(token: String) async throws -> [PullRequest] {
         if failingTokens.contains(token) { throw FakeFailure() }
+        searchCalls.record(token)
         if let error { throw error }
         return pullRequestsByToken[token] ?? pullRequests
     }
