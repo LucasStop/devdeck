@@ -36,7 +36,7 @@ Perfil: front · Stack: Swift (SwiftUI, XcodeGen) (ver `.projeto.yml`)
 - Distribuição: uso pessoal, assinatura Apple Development local, sem notarização.
 - Popover: a lista não mede altura (PreferenceKey e ViewThatFits falham no MenuBarExtra); até 8 linhas sem scroll, acima ScrollView de 360 pt.
 - Token e rede só atrás de protocolo (`KeychainStore`, `VercelClient`, `GitHubClient`); testes usam os fakes de `DevDeckTests`.
-- SwiftUI Previews (`#Preview`) usam os fakes e dados descartáveis de `DevDeck/Preview/PreviewData.swift` (inteiro sob `#if DEBUG`, sem tocar Keychain real, defaults do app ou rede) para conferência visual rápida no Xcode, sem substituir a revisão manual de prints.
+- SwiftUI Previews (`#Preview`) usam os fakes e dados descartáveis de `DevDeck/Preview/PreviewData.swift` (inteiro sob `#if DEBUG`, sem tocar Keychain real, defaults do app ou rede) para conferência visual rápida no Xcode, sem substituir a revisão manual de prints. Dois níveis: previews compostos da tela em `PopoverPreviews.swift` (altura fixa) e previews isolados de cada componente, um por estado, em `ComponentPreviews.swift`. Barra de abas e campo de busca do popover são views próprias em `PopoverHeader.swift`.
 
 ## Notas do projeto
 - Brief do projeto: [docs/brief.md](docs/brief.md).
