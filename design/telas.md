@@ -52,3 +52,4 @@ Divergências do protótipo na implementação: (1) campo "Rótulo" acrescentado
 - 2026-12-01 (#45): sem medir altura; até 8 linhas (linha expandida conta 4 a mais) a lista não rola e fica na altura natural, acima disso ScrollView de 360 pt.
 - 2026-12-01 (#47): popover atualiza ao abrir e a cada 15 s enquanto aberto; contadores Vercel e GitHub mudam juntos (o ciclo de fundo segue no intervalo dos Ajustes).
 - 2026-12-01 (#52): IDV aplicada (B00): ícone A (pilha de cards) em `design/brand/` e no `AppIcon.appiconset`; DESIGN.md §1 preenchido.
+- 2026-12-02 (#55): popover mostra aviso por fonte quando uma organização falha (ex.: "OParceiro: não deu para buscar (403). O token do GitHub não tem acesso (SSO ou política da organização). Autorize o token na organização ou gere outro.") sem apagar os PRs dos repositórios e das outras organizações; limite de taxa diz quanto esperar. Mudança de texto e comportamento de erro, sem tela nova.

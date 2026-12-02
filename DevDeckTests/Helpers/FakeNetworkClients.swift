@@ -83,6 +83,8 @@ struct FakeGitHubClient: GitHubClientProtocol {
     var logins: [String: String] = [:]
     /// PRs abertos por login de organização.
     var organizationPullRequests: [String: [PullRequest]] = [:]
+    /// Organizações cuja busca falha (as outras seguem carregando).
+    var organizationErrors: [String: any Error] = [:]
     var error: (any Error)?
     var organizationsError: (any Error)?
     /// Head sha de qualquer PR (fake simples).
@@ -120,6 +122,7 @@ struct FakeGitHubClient: GitHubClientProtocol {
     func fetchOrganizationPullRequests(login: String, token: String) async throws -> [PullRequest] {
         if failingTokens.contains(token) { throw FakeFailure() }
         if let error { throw error }
+        if let organizationError = organizationErrors[login] { throw organizationError }
         return organizationPullRequests[login] ?? []
     }
 

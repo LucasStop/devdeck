@@ -25,7 +25,7 @@ struct MenuBarView: View {
         .task {
             if !store.isRefreshing { await store.refresh() }
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(15))
+                try? await Task.sleep(for: .seconds(store.liveRefreshDelay))
                 if NSApplication.shared.isActive, !store.isRefreshing { await store.refresh() }
             }
         }
