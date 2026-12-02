@@ -3,7 +3,7 @@
 Visão das partes do sistema e de como se conectam. Cada parte aqui ganha uma linha em [TESTING.md](TESTING.md). Decisões difíceis de reverter viram ADR em [adr/](adr/).
 Parte com UI tem suas telas em [../design/telas.md](../design/telas.md).
 
-Status: aprovada em 2026-12-01
+Status: aprovada em 2026-12-01 (exceto a seção 7, Workflows / US-07: pendente de aprovação do Lucas)
 
 ## 1. Contexto
 - O que o sistema faz: app de menu bar nativo para macOS que mostra, num olhar, o status dos deploys recentes da Vercel e a fila de PRs do GitHub, com ícone de estado (verde, vermelho ou cinza) e notificação nativa quando um deploy falha (ver [PRD.md](PRD.md)).
@@ -105,3 +105,10 @@ flowchart LR
 | — | Uso da cota (Claude Code e AGY) como spike de 1 dia fora do caminho crítico do MVP (registrado em [decisoes.md](decisoes.md)) | aceita (ver [decisoes.md](decisoes.md)) |
 | — | Várias contas por serviço: conta com UUID e token em chave própria no Keychain, seleção por conta, busca em paralelo com dedup por id (deploy) e URL (PR) e erro isolado por conta (registrado em [decisoes.md](decisoes.md)) | aceita |
 | — | App nativo sem backend próprio, com efeitos de sistema (rede, Keychain, UserDefaults, notificações) atrás de protocolos para fakes nos testes | proposta |
+
+## 7. Aba Workflows (US-07, pendente de aprovação)
+- **Fonte:** `GET /repos/{owner}/{repo}/actions/runs?per_page=20` por repositório marcado de cada conta do GitHub (a mesma seleção dos PRs). Sem filtro de status na chamada; o app mantém só `queued`, `waiting`, `pending` e `in_progress`. Organizações marcadas não entram: não há endpoint de execuções por organização, e listar os repositórios de cada uma multiplicaria as chamadas.
+- **Cliente e modelo:** `GitHubClient.fetchWorkflowRuns(repository:token:etag:)` e `WorkflowRun` (id, workflow, repositório, branch, evento, status, início, URL, conta). A chamada usa `If-None-Match`: 304 reaproveita a lista anterior e não conta no limite primário.
+- **Domínio:** `StatusStore.workflowRuns` e `workflowAccounts`, com falha por repositório isolada em `partialErrors` (mesmo desenho dos PRs). Sem efeito no estado do ícone.
+- **Carga (o ponto de risco):** com 89 repositórios marcados são 89 chamadas por ciclo. Mitigação: só busca com a aba Workflows aberta (zero custo fora dela), no máximo a cada 120 s, no máximo 4 repositórios em paralelo, ETag, e o mesmo `GitHubBackoff` dos PRs (um limite de taxa pausa as duas buscas). Estimativa: 89 chamadas a cada 120 s, a maioria 304, bem abaixo dos 5.000 por hora e dos 900 pontos por minuto do limite secundário.
+- **Interface:** terceira aba "Workflows" no popover (D08), ao lado de Vercel e GitHub, com contador de execuções em andamento.
