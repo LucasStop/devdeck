@@ -7,7 +7,7 @@ struct DevDeckApp: App {
     private let settingsModel: SettingsViewModel
 
     init() {
-        let keychain = SystemKeychainStore()
+        let keychain = AppKeychain.make()
         let vercel = VercelClient()
         let github = GitHubClient()
         let settings = SettingsStore(preferences: UserDefaults.standard)
