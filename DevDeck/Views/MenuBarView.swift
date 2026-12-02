@@ -52,8 +52,13 @@ struct MenuBarView: View {
             unconfiguredState
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                tabPicker(model)
-                searchField
+                PopoverTabPicker(
+                    selection: $tab,
+                    deploymentCount: model.deploymentCount,
+                    pullRequestCount: model.pullRequestCount,
+                    workflowCount: model.workflowCount
+                )
+                PopoverSearchField(query: $query, prompt: searchPrompt)
                 // Até 8 linhas: lista sem scroll, na altura natural. Acima disso: ScrollView de 360 pt.
                 // Sem medir altura: PreferenceKey não atravessa o ScrollView no macOS e ViewThatFits
                 // escolhia o ScrollView com a altura pequena proposta pelo MenuBarExtra (lista sumia).
@@ -70,34 +75,6 @@ struct MenuBarView: View {
     }
 
     // MARK: - Cabeçalho
-
-    private func tabPicker(_ model: PopoverViewModel) -> some View {
-        Picker("Fonte", selection: $tab) {
-            Text("Vercel \(model.deploymentCount)").tag(PopoverTab.vercel)
-            Text("GitHub \(model.pullRequestCount)").tag(PopoverTab.github)
-            Text(model.workflowCount.map { "Workflows \($0)" } ?? "Workflows").tag(PopoverTab.workflows)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            TextField(
-                "",
-                text: $query,
-                prompt: Text(searchPrompt)
-            )
-            .textFieldStyle(.plain)
-            .labelsHidden()
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-    }
 
     private var searchPrompt: String {
         switch tab {

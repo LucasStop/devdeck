@@ -41,6 +41,33 @@ private enum ComponentSamples {
     ]
 }
 
+private struct TabPickerPreview: View {
+    @State var tab: PopoverTab
+    let workflowCount: Int?
+
+    var body: some View {
+        PopoverTabPicker(selection: $tab, deploymentCount: 3, pullRequestCount: 3, workflowCount: workflowCount)
+            .frame(width: 344).padding(8)
+    }
+}
+
+#Preview("Abas — Vercel") { TabPickerPreview(tab: .vercel, workflowCount: nil) }
+#Preview("Abas — GitHub") { TabPickerPreview(tab: .github, workflowCount: nil) }
+#Preview("Abas — Workflows com contador") { TabPickerPreview(tab: .workflows, workflowCount: 3) }
+#Preview("Abas — Workflows antes da busca") { TabPickerPreview(tab: .workflows, workflowCount: nil) }
+
+private struct SearchFieldPreview: View {
+    @State var query: String
+    let prompt: String
+
+    var body: some View {
+        PopoverSearchField(query: $query, prompt: prompt).frame(width: 344).padding(8)
+    }
+}
+
+#Preview("Busca — vazia") { SearchFieldPreview(query: "", prompt: "Buscar workflow, repositório ou branch") }
+#Preview("Busca — com texto") { SearchFieldPreview(query: "deploy", prompt: "Buscar projeto") }
+
 #Preview("IconBadge — estados") {
     HStack(spacing: 12) {
         IconBadge(symbol: "checkmark", tint: DeploymentTone.success.color)
