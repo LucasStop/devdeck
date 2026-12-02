@@ -39,7 +39,7 @@ Preencher uma linha por parte listada em ARCHITECTURE.md. Tipos: estático, unit
 - Dados de teste: fixtures JSON gravadas das respostas da Vercel e do GitHub em `DevDeckTests/Fixtures/`, sanitizadas e sem dado pessoal ou token real.
 - Flaky: corrigir ou quarentenar com issue em até 1 semana; nunca reexecutar até passar.
 - Cobertura: sem gate de cobertura no MVP.
-- Teste visual/E2E de tela referencia o protótipo aprovado em `design/telas.md`; sem `swift-snapshot-testing` no MVP (prints revisados manualmente).
+- Teste visual/E2E de tela referencia o protótipo aprovado em `design/telas.md`; sem `swift-snapshot-testing` no MVP (prints revisados manualmente). Os SwiftUI Previews (`#Preview`, alimentados por `DevDeck/Preview/PreviewData.swift` sob `#if DEBUG`, sem tocar Keychain real, defaults do app ou rede) servem como conferência visual rápida durante o desenvolvimento, sem substituir a revisão manual de prints.
 
 ## 5. Rastreabilidade
 
