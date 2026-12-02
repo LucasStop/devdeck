@@ -1,6 +1,13 @@
 import AppKit
 import SwiftUI
 
+/// Aba selecionada na janela de Ajustes.
+enum SettingsTab: Hashable {
+    case general
+    case github
+    case vercel
+}
+
 /// Tela de Ajustes (D04 v2, D07): abas Geral, GitHub e Vercel. Cada aba de serviço começa pela lista de contas.
 /// Tokens nunca são exibidos depois de salvos: o campo volta vazio e mostra só o estado.
 /// Abas e blocos de cada serviço ficam em `SettingsGitHubTab`, `SettingsVercelTab` e `SettingsAccounts`.
@@ -8,16 +15,25 @@ struct SettingsView: View {
     @Bindable var model: SettingsViewModel
     /// Conta que o usuário pediu para remover. Só sai do rascunho após a confirmação; o `Salvar` grava.
     @State var pendingRemoval: Account?
+    @State private var selectedTab: SettingsTab
+
+    init(model: SettingsViewModel, initialTab: SettingsTab = .general) {
+        self.model = model
+        _selectedTab = State(initialValue: initialTab)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TabView {
+            TabView(selection: $selectedTab) {
                 generalTab
                     .tabItem { Label("Geral", systemImage: "gearshape") }
+                    .tag(SettingsTab.general)
                 githubTab
                     .tabItem { Label("GitHub", systemImage: "chevron.left.forwardslash.chevron.right") }
+                    .tag(SettingsTab.github)
                 vercelTab
                     .tabItem { Label("Vercel", systemImage: "triangle.fill") }
+                    .tag(SettingsTab.vercel)
             }
 
             if let message = model.errorMessage {
@@ -167,3 +183,13 @@ struct SettingsView: View {
         NSApp.keyWindow?.close()
     }
 }
+
+#if DEBUG
+#Preview("Ajustes — Geral") {
+    SettingsView(model: PreviewData.makeSettingsViewModel(), initialTab: .general)
+}
+
+#Preview("Ajustes — GitHub com contas") {
+    SettingsView(model: PreviewData.makeSettingsViewModel(), initialTab: .github)
+}
+#endif
