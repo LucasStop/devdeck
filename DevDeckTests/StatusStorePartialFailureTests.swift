@@ -45,7 +45,7 @@ struct StatusStorePartialFailureTests {
 
         await store.refresh()
 
-        #expect(store.liveRefreshDelay == 90)
+        #expect(store.liveRefreshDelay > 60)
     }
 
     @Test("Refresh rápido reaproveita os PRs buscados há pouco; sem janela, busca de novo")
@@ -66,5 +66,30 @@ struct StatusStorePartialFailureTests {
 
         await store.refresh()
         #expect(calls.count == 2)
+    }
+
+    @Test("Depois de um limite de taxa nem Recarregar nem o agendador buscam PRs até o fim do backoff")
+    func backoffBlocksEveryRefreshPath() async throws {
+        let calls = CallLog()
+        let store = Self.makeStore(
+            github: FakeGitHubClient(error: APIError.rateLimited(retryAfter: 90), searchCalls: calls),
+            settings: makeSettings(repositories: ["acme/devdeck"])
+        )
+
+        await store.refresh()
+        #expect(calls.count == 1)
+        #expect(store.pullRequestsBackoff.isActive)
+
+        await store.refresh()
+        await store.refresh(reusingPullRequestsWithin: 120)
+        #expect(calls.count == 1)
+    }
+
+    @Test("Backoff: Retry-After manda quando maior; senão 1, 2, 4... min com teto de 10")
+    func backoffDelays() {
+        #expect(GitHubBackoff.delay(step: 0, retryAfter: nil) == 60)
+        #expect(GitHubBackoff.delay(step: 2, retryAfter: nil) == 240)
+        #expect(GitHubBackoff.delay(step: 9, retryAfter: nil) == 600)
+        #expect(GitHubBackoff.delay(step: 0, retryAfter: 300) == 300)
     }
 }

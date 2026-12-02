@@ -21,13 +21,13 @@ struct MenuBarView: View {
         .onChange(of: tab) { _, _ in query = "" }
         // App de menu bar (LSUIElement) não fica ativo sozinho: sem isso o campo de busca não recebe teclado.
         .onAppear { NSApplication.shared.activate() }
-        // Ao vivo: atualiza ao abrir e a cada 15 s enquanto o popover está aberto (app ativo). Deploys a cada ciclo; PRs no máximo a cada 60 s (limite de busca do GitHub).
+        // Ao vivo: atualiza ao abrir e a cada 15 s enquanto o popover está aberto (app ativo). Deploys a cada ciclo; PRs no máximo a cada 120 s (limite de busca do GitHub).
         .task {
-            if !store.isRefreshing { await store.refresh(reusingPullRequestsWithin: 60) }
+            if !store.isRefreshing { await store.refresh(reusingPullRequestsWithin: 120) }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(store.liveRefreshDelay))
                 if NSApplication.shared.isActive, !store.isRefreshing {
-                    await store.refresh(reusingPullRequestsWithin: 60)
+                    await store.refresh(reusingPullRequestsWithin: 120)
                 }
             }
         }
