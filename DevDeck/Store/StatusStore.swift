@@ -59,8 +59,14 @@ final class StatusStore {
     private(set) var pullRequests: [PullRequest] = []
     private(set) var lastRefreshAt: Date?
     private var lastPullRequestsFetchAt: Date?
-    /// Até quando a busca de PRs fica parada por limite de taxa (vale também para Recarregar e agendador).
-    private(set) var pullRequestsBackoff = GitHubBackoff()
+    /// Até quando a busca no GitHub (PRs e workflows) fica parada por limite de taxa (vale também para Recarregar e agendador).
+    var pullRequestsBackoff = GitHubBackoff()
+    /// Execuções em andamento (aba Workflows, US-07), somadas entre as contas. Ver `StatusStore+Workflows.swift`.
+    var workflowRuns: [WorkflowRun] = []
+    var workflowAccounts: [AccountOutcome<[WorkflowRun]>] = []
+    var lastWorkflowsFetchAt: Date?
+    /// ETag e última lista por conta e repositório, para o 304 reaproveitar a lista.
+    var workflowCache: [String: WorkflowCacheEntry] = [:]
     private(set) var isRefreshing = false
     /// Linha expandida do popover (D06). Recarregada a cada `refresh()`.
     let expansion: ExpandedLineStore
@@ -70,10 +76,10 @@ final class StatusStore {
     var markedRepositoryCount: Int { markedCount(.github) { $0.repositories.count } }
     var markedOrganizationCount: Int { markedCount(.github) { $0.organizations.count } }
 
-    private let keychain: any KeychainStore
+    let keychain: any KeychainStore
     private let vercel: any VercelClientProtocol
-    private let github: any GitHubClientProtocol
-    private let settings: SettingsStore
+    let github: any GitHubClientProtocol
+    let settings: SettingsStore
     private let notifications: any NotificationPosting
     private var failureTracker = DeployFailureTracker()
 
@@ -157,14 +163,14 @@ final class StatusStore {
     }
 
     /// Conta com token e seleção já lidas. A busca roda fora do ator principal, com só estes dados.
-    private struct AccountJob: Sendable {
+    struct AccountJob: Sendable {
         let account: Account
         let token: String
         let selection: AccountSelection
     }
 
     /// Contas com token. Conta sem token fica de fora; erro ao ler o Keychain vira falha só dessa conta.
-    private func connectedAccounts(
+    func connectedAccounts(
         _ service: AccountService
     ) -> (jobs: [AccountJob], readFailures: [(account: Account, error: any Error)]) {
         var jobs: [AccountJob] = []
@@ -312,7 +318,7 @@ final class StatusStore {
     }
 
     /// Ordem da lista de contas, para o aviso por conta sair sempre na mesma ordem.
-    private static func inAccountOrder<Element: Sendable>(
+    static func inAccountOrder<Element: Sendable>(
         _ results: [AccountOutcome<[Element]>],
         _ accounts: [Account]
     ) -> [AccountOutcome<[Element]>] {

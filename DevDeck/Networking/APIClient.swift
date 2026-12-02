@@ -6,6 +6,12 @@ protocol HTTPClient: Sendable {
 
 extension URLSession: HTTPClient {}
 
+/// Resposta de uma requisição condicional: o servidor diz que nada mudou ou devolve o corpo com o novo ETag.
+enum ConditionalResponse<Value: Sendable>: Sendable {
+    case notModified
+    case modified(Value, etag: String?)
+}
+
 struct APIClient: Sendable {
     private let httpClient: any HTTPClient
 
@@ -17,6 +23,23 @@ struct APIClient: Sendable {
         _ request: URLRequest,
         decoder: JSONDecoder = JSONDecoder()
     ) async throws -> T {
+        let (data, httpResponse) = try await perform(request)
+        try validate(httpResponse, body: data)
+        return try decode(data, with: decoder)
+    }
+
+    /// Requisição condicional (`If-None-Match` já no `request`): 304 vira `.notModified`, sem corpo para ler.
+    func sendConditional<T: Decodable & Sendable>(
+        _ request: URLRequest,
+        decoder: JSONDecoder = JSONDecoder()
+    ) async throws -> ConditionalResponse<T> {
+        let (data, httpResponse) = try await perform(request)
+        if httpResponse.statusCode == 304 { return .notModified }
+        try validate(httpResponse, body: data)
+        return .modified(try decode(data, with: decoder), etag: httpResponse.value(forHTTPHeaderField: "ETag"))
+    }
+
+    private func perform(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let data: Data
         let response: URLResponse
 
@@ -33,9 +56,10 @@ struct APIClient: Sendable {
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
+        return (data, httpResponse)
+    }
 
-        try validate(httpResponse, body: data)
-
+    private func decode<T: Decodable>(_ data: Data, with decoder: JSONDecoder) throws -> T {
         do {
             return try decoder.decode(T.self, from: data)
         } catch {

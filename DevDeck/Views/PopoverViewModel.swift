@@ -100,11 +100,14 @@ enum SourceFailureMessage {
 enum PopoverTab: Hashable, CaseIterable, Sendable {
     case vercel
     case github
+    case workflows
 }
 
 enum SourceSection<Row: Equatable & Sendable>: Equatable, Sendable {
     case notConfigured
     case nothingMarked
+    /// Primeira busca ainda em andamento (aba Workflows, que só busca ao abrir).
+    case loading
     case failed(message: String)
     case empty
     case noMatch
@@ -134,9 +137,9 @@ struct PullRequestRow: Identifiable, Equatable, Sendable {
 /// Monta o popover a partir do snapshot do `StatusStore`. Não chama API: só lê o estado já buscado.
 @MainActor
 final class PopoverViewModel {
-    private let store: StatusStore
+    let store: StatusStore
     private let opener: any URLOpening
-    private let now: Date
+    let now: Date
 
     init(store: StatusStore, opener: any URLOpening, now: Date) {
         self.store = store
@@ -214,6 +217,8 @@ final class PopoverViewModel {
                 resource: "os PRs",
                 tokenOwner: "do GitHub"
             ) + partialMessages(store.pullRequestAccounts, service: .github)
+        case .workflows:
+            return workflowWarnings()
         }
     }
 
@@ -238,6 +243,8 @@ final class PopoverViewModel {
             if case let .rows(items) = deploymentSection(matching: query) { items.count } else { 1 }
         case .github:
             if case let .rows(items) = pullRequestSection(matching: query) { items.count } else { 1 }
+        case .workflows:
+            if case let .rows(items) = workflowSection(matching: query) { items.count } else { 1 }
         }
         return rows + (store.expansion.expanded == nil ? 0 : 4)
     }
@@ -285,7 +292,7 @@ final class PopoverViewModel {
     }
 
     /// Mensagem de cada conta com erro. Com 2+ contas no serviço, a mensagem leva o rótulo da conta.
-    private func failureMessages<Value: Sendable>(
+    func failureMessages<Value: Sendable>(
         _ accounts: [AccountOutcome<Value>],
         service: AccountService,
         resource: String,
@@ -300,7 +307,7 @@ final class PopoverViewModel {
     }
 
     /// Aviso de cada parte que falhou numa conta que carregou o resto. Mesmo prefixo de conta do `failureMessages`.
-    private func partialMessages<Value: Sendable>(
+    func partialMessages<Value: Sendable>(
         _ accounts: [AccountOutcome<Value>],
         service: AccountService
     ) -> [String] {
@@ -314,7 +321,7 @@ final class PopoverViewModel {
     }
 
     /// Busca case-insensitive nos campos da linha. Consulta vazia devolve tudo.
-    private static func section<Row: Equatable & Sendable>(
+    static func section<Row: Equatable & Sendable>(
         _ rows: [Row],
         query: String,
         fields: (Row) -> [String]
