@@ -144,3 +144,62 @@ struct IconBadge: View {
             .accessibilityHidden(true)
     }
 }
+
+#if DEBUG
+#Preview("IconBadge — estados") {
+    HStack(spacing: 12) {
+        IconBadge(symbol: "checkmark", tint: DeploymentTone.success.color)
+        IconBadge(symbol: "xmark", tint: DeploymentTone.failure.color)
+        IconBadge(symbol: "circle.lefthalf.filled", tint: DeploymentTone.progress.color)
+        IconBadge(symbol: "clock", tint: DeploymentTone.neutral.color)
+    }
+    .padding()
+}
+
+#Preview("Linha de deploy — construindo") {
+    DeploymentLineView(
+        row: ComponentSamples.deployment(
+            "docs-portal", detail: "feat/previews · Construindo", symbol: "circle.lefthalf.filled",
+            tone: .progress, time: "há 1 min"
+        ),
+        model: ComponentSamples.model
+    )
+    .frame(width: 344).padding(8)
+}
+
+#Preview("Linha de deploy — falhou") {
+    DeploymentLineView(
+        row: ComponentSamples.deployment(
+            "checkout-api", detail: "fix/webhook-retry · Falhou no build", symbol: "xmark",
+            tone: .failure, time: "há 7 min"
+        ),
+        model: ComponentSamples.model
+    )
+    .frame(width: 344).padding(8)
+}
+
+#Preview("Linha de deploy — pronto") {
+    DeploymentLineView(
+        row: ComponentSamples.deployment(
+            "web-app", detail: "main · Pronto", symbol: "checkmark", tone: .success, time: "há 15 min"
+        ),
+        model: ComponentSamples.model
+    )
+    .frame(width: 344).padding(8)
+}
+
+#Preview("Linha de PR") {
+    PullRequestLineView(row: ComponentSamples.pullRequest, model: ComponentSamples.model)
+        .frame(width: 344).padding(8)
+}
+
+#Preview("Linha de workflow — rodando") {
+    WorkflowLineView(row: ComponentSamples.workflow(symbol: "play.fill", time: "2 min"), model: ComponentSamples.model)
+        .frame(width: 344).padding(8)
+}
+
+#Preview("Linha de workflow — na fila") {
+    WorkflowLineView(row: ComponentSamples.workflow(symbol: "clock", time: "na fila"), model: ComponentSamples.model)
+        .frame(width: 344).padding(8)
+}
+#endif
