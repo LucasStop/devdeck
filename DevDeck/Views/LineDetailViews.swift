@@ -97,3 +97,18 @@ private struct StageRow: View {
         return [step.title, state, step.durationText].compactMap { $0 }.joined(separator: ", ")
     }
 }
+
+#if DEBUG
+#Preview("Detalhe da linha — com etapas") {
+    LineDetailPanel(
+        detail: LineDetail(headline: "Construindo há 1m 35s · média 2m 00s", steps: ComponentSamples.steps),
+        onOpen: {}
+    )
+    .frame(width: 344).padding(8)
+}
+
+#Preview("Detalhe da linha — sem etapas") {
+    LineDetailPanel(detail: LineDetail(headline: "Nenhum check neste commit.", steps: []), onOpen: {})
+        .frame(width: 344).padding(8)
+}
+#endif

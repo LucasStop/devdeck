@@ -46,3 +46,14 @@ struct MenuBarStatusIcon: View {
             .accessibilityLabel(status.accessibilityLabel)
     }
 }
+
+#if DEBUG
+#Preview("Ícone da menu bar — estados") {
+    HStack(spacing: 16) {
+        MenuBarStatusIcon(status: .ok)
+        MenuBarStatusIcon(status: .failed)
+        MenuBarStatusIcon(status: .noData)
+    }
+    .padding()
+}
+#endif
