@@ -63,6 +63,20 @@ struct ExpandedLineStoreTests {
         #expect(store.expansion.expanded == .pullRequest(id: 1))
     }
 
+    @Test("Linha que sai do snapshot é recolhida")
+    func vanishedLineCollapses() async throws {
+        let store = try await makeExpansionStore(
+            deployments: [Self.buildingDeployment()],
+            pullRequests: [Self.pullRequest()]
+        )
+
+        for key in [LineKey.deployment(id: "d1"), .pullRequest(id: 1)] {
+            await store.toggleExpanded(key)
+            await store.expansion.refresh(deployments: [], pullRequests: [])
+            #expect(store.expansion.expanded == nil)
+        }
+    }
+
     @Test("Linha recolhida não gera chamada extra, mesmo com refresh")
     func collapsedLinesCostNothing() async throws {
         let deployments = [try Self.buildingDeployment()]
