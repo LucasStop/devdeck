@@ -53,6 +53,7 @@ final class ExpandedLineStore {
     }
 
     /// Chamado a cada ciclo do `StatusStore`. Sem linha expandida, não faz nada.
+    /// Linha que saiu do snapshot é recolhida: senão continua contando na altura da lista.
     func refresh(deployments: [Deployment], pullRequests: [PullRequest]) async {
         await load(deployments: deployments, pullRequests: pullRequests)
     }
@@ -68,10 +69,10 @@ final class ExpandedLineStore {
     private func load(deployments: [Deployment], pullRequests: [PullRequest]) async {
         switch expanded {
         case let .deployment(id)?:
-            guard let deployment = deployments.first(where: { $0.id == id }) else { return }
+            guard let deployment = deployments.first(where: { $0.id == id }) else { return collapse() }
             await loadBuildStages(deployment)
         case let .pullRequest(id)?:
-            guard let pullRequest = pullRequests.first(where: { $0.id == id }) else { return }
+            guard let pullRequest = pullRequests.first(where: { $0.id == id }) else { return collapse() }
             await loadChecks(pullRequest)
         case nil:
             return
