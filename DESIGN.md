@@ -162,3 +162,9 @@ Nenhuma tela é desenvolvida sem protótipo aprovado. O inventário e o status d
 ## Ícones das abas
 
 Vercel (círculo), GitHub, GitHub Actions e Expo: imagesets template em `Assets.xcassets`, desenhos do Simple Icons (CC0). Servidores usa SF Symbol. 11 pt no popover.
+
+## Componentes da aba Servidores
+
+- `ServerLineView`: estado em glifo e texto, gráfico curto quando há HTTP e idade da checagem. Estados: no ar, falhou, expandida.
+- `ResponseChart` (Swift Charts): com dados ou vazio; com eixos só no detalhe.
+- `ServerMetricsView` (rótulo, `ProgressView` e valor): lendo, indisponível e lidas.

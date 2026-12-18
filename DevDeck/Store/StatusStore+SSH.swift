@@ -61,6 +61,8 @@ extension StatusStore {
             serverMetrics[id] = .unavailable
             return
         }
+        // O popover atualiza a cada poucos segundos: não reconecta por métrica recente.
+        if case let .loaded(_, readAt)? = serverMetrics[id], now.timeIntervalSince(readAt) < 30 { return }
         if serverMetrics[id] == nil { serverMetrics[id] = .loading }
         switch await runSSH(ServerMetrics.commands, server: server, settings: ssh, secret: secret) {
         case let .success(output):
