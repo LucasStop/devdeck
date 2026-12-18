@@ -28,20 +28,22 @@ extension SettingsView {
     func accountFields(_ account: Account, tokenKind: String) -> some View {
         Group {
             LabeledContent("Rótulo") {
-                TextField("Pessoal", text: Binding(
+                TextField("", text: Binding(
                     get: { account.label },
                     set: { model.setLabel($0, for: account.id) }
-                ))
+                ), prompt: Text("Pessoal"))
+                .labelsHidden()
                 .textFieldStyle(.roundedBorder)
                 .frame(width: 200)
                 .accessibilityLabel("Rótulo da conta")
             }
             LabeledContent("Token \(tokenKind)") {
                 HStack(spacing: 8) {
-                    SecureField(placeholder(for: account), text: Binding(
+                    SecureField("", text: Binding(
                         get: { model.tokenDraft(for: account.id) },
                         set: { model.setTokenDraft($0, for: account.id) }
-                    ))
+                    ), prompt: Text(placeholder(for: account)))
+                    .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 200)
                     .accessibilityLabel("Token de \(account.displayName)")
