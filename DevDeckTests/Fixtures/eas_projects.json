@@ -1,0 +1,4 @@
+{"data":{"meActor":{"accounts":[
+  {"name":"acme","appsPaginated":{"edges":[{"node":{"id":"app_1","name":"Meu App","slug":"meu-app"}}]}},
+  {"name":"other","appsPaginated":{"edges":[]}}
+]}}}

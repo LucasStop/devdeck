@@ -6,6 +6,7 @@ enum SettingsTab: Hashable {
     case general
     case github
     case vercel
+    case eas
 }
 
 /// Tela de Ajustes (D04 v2, D07): abas Geral, GitHub e Vercel. Cada aba de serviço começa pela lista de contas.
@@ -34,6 +35,9 @@ struct SettingsView: View {
                 vercelTab
                     .tabItem { Label("Vercel", systemImage: "triangle.fill") }
                     .tag(SettingsTab.vercel)
+                easTab
+                    .tabItem { Label("EAS", systemImage: "hammer") }
+                    .tag(SettingsTab.eas)
             }
 
             if let message = model.errorMessage {
@@ -86,7 +90,7 @@ struct SettingsView: View {
                     }
                 }
                 Toggle("Abrir ao iniciar sessão", isOn: $model.launchAtLogin)
-                Toggle("Notificar quando um deploy falhar", isOn: $model.notifyOnFailure)
+                Toggle("Notificar quando um deploy ou build falhar", isOn: $model.notifyOnFailure)
             }
         }
         .formStyle(.grouped)
@@ -187,6 +191,10 @@ struct SettingsView: View {
 #if DEBUG
 #Preview("Ajustes — Geral") {
     SettingsView(model: PreviewData.makeSettingsViewModel(), initialTab: .general)
+}
+
+#Preview("Ajustes — EAS") {
+    SettingsView(model: PreviewData.makeSettingsViewModel(), initialTab: .eas)
 }
 
 #Preview("Ajustes — GitHub com contas") {

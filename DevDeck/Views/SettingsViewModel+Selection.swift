@@ -21,6 +21,18 @@ extension SettingsViewModel {
         updateSelection(for: .vercel) { $0.projectIds = Self.toggled($0.projectIds, id) }
     }
 
+    func isBuildProjectMonitored(_ id: String) -> Bool {
+        selection(for: .eas).projectIds.contains(id)
+    }
+
+    func toggleBuildProject(_ id: String) {
+        updateSelection(for: .eas) { $0.projectIds = Self.toggled($0.projectIds, id) }
+    }
+
+    var checkedBuildProjectCount: Int {
+        easProjects.filter { isBuildProjectMonitored($0.id) }.count
+    }
+
     func toggleRepository(_ fullName: String) {
         updateSelection(for: .github) { $0.repositories = Self.toggled($0.repositories, fullName) }
     }

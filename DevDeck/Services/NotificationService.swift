@@ -6,12 +6,14 @@ import UserNotifications
 @MainActor
 protocol NotificationPosting {
     func notifyDeployFailed(_ deployment: Deployment) async
+    func notifyBuildFailed(_ build: EASBuild) async
 }
 
 /// Implementação nula usada como padrão em testes que não verificam notificações.
 @MainActor
 struct NoopNotificationService: NotificationPosting {
     func notifyDeployFailed(_ deployment: Deployment) async {}
+    func notifyBuildFailed(_ build: EASBuild) async {}
 }
 
 /// Encapsula `UNUserNotificationCenter` atrás de protocolo para testar `NotificationService` sem banner real.
@@ -56,13 +58,24 @@ final class NotificationService: NotificationPosting {
     }
 
     func notifyDeployFailed(_ deployment: Deployment) async {
+        await post(
+            identifier: deployment.id,
+            title: "Deploy falhou",
+            body: "\(deployment.projectName) · \(deployment.branch)"
+        )
+    }
+
+    func notifyBuildFailed(_ build: EASBuild) async {
+        let parts = [build.project.name, build.profile, EASPresentation.platform(build.platform)]
+        await post(identifier: build.id, title: "Build falhou", body: parts.compactMap(\.self).joined(separator: " · "))
+    }
+
+    private func post(identifier: String, title: String, body: String) async {
         guard await ensureAuthorized() else { return }
-        let title = "Deploy falhou"
-        let body = "\(deployment.projectName) · \(deployment.branch)"
         do {
-            try await center.add(identifier: deployment.id, title: title, body: body)
+            try await center.add(identifier: identifier, title: title, body: body)
         } catch {
-            Self.logger.error("Failed to post deploy notification: \(error.localizedDescription, privacy: .public)")
+            Self.logger.error("Failed to post failure notification: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -88,14 +101,22 @@ final class NotificationService: NotificationPosting {
     }
 }
 
-/// Detecta deploys que entram em falha entre refreshes, com baseline no primeiro refresh e dedup por ID na sessão.
+/// Detecta itens (deploys ou builds) que entram em falha entre refreshes, com baseline no primeiro refresh
+/// e dedup por ID na sessão.
 struct DeployFailureTracker: Sendable {
     private var hasBaseline = false
     private var seenFailedIds: Set<String> = []
 
     /// Registra o snapshot atual e devolve os deploys novos em `.error` (vazio no primeiro refresh).
     mutating func record(_ deployments: [Deployment]) -> [Deployment] {
-        let failed = deployments.filter { $0.state == .error }
+        record(deployments) { $0.state == .error }
+    }
+
+    mutating func record<Item: Identifiable>(
+        _ items: [Item],
+        isFailed: (Item) -> Bool
+    ) -> [Item] where Item.ID == String {
+        let failed = items.filter(isFailed)
 
         guard hasBaseline else {
             hasBaseline = true
@@ -103,10 +124,6 @@ struct DeployFailureTracker: Sendable {
             return []
         }
 
-        var newlyFailed: [Deployment] = []
-        for deployment in failed where seenFailedIds.insert(deployment.id).inserted {
-            newlyFailed.append(deployment)
-        }
-        return newlyFailed
+        return failed.filter { seenFailedIds.insert($0.id).inserted }
     }
 }

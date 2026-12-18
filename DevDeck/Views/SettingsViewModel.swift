@@ -44,12 +44,17 @@ final class SettingsViewModel {
     var projects: [VercelProject] = []
     var projectsMessage: String?
     var isLoadingProjects = false
+    var easProjects: [EASProject] = []
+    var easProjectsMessage: String?
+    var isLoadingEASProjects = false
+    private(set) var selectedEASAccountID: UUID?
     private(set) var errorMessage: String?
 
     private let keychain: any KeychainStore
     private let settings: SettingsStore
     let vercel: any VercelClientProtocol
     let github: any GitHubClientProtocol
+    let eas: any EASClientProtocol
     private let onSaved: @MainActor () -> Void
 
     init(
@@ -57,8 +62,10 @@ final class SettingsViewModel {
         settings: SettingsStore,
         vercel: any VercelClientProtocol,
         github: any GitHubClientProtocol,
+        eas: any EASClientProtocol = EASClient(),
         onSaved: @escaping @MainActor () -> Void
     ) {
+        self.eas = eas
         self.keychain = keychain
         self.settings = settings
         self.vercel = vercel
@@ -76,6 +83,7 @@ final class SettingsViewModel {
         refreshTokenStates()
         await loadLists(for: .vercel)
         await loadLists(for: .github)
+        await loadLists(for: .eas)
     }
 
     // MARK: - Contas
@@ -190,6 +198,7 @@ final class SettingsViewModel {
 
         await loadLists(for: .vercel)
         await loadLists(for: .github)
+        await loadLists(for: .eas)
         onSaved()
     }
 
@@ -202,6 +211,7 @@ final class SettingsViewModel {
         selectionDrafts = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, settings.selection(for: $0.id)) })
         selectedGitHubAccountID = validSelection(selectedGitHubAccountID, for: .github)
         selectedVercelAccountID = validSelection(selectedVercelAccountID, for: .vercel)
+        selectedEASAccountID = validSelection(selectedEASAccountID, for: .eas)
         intervalSeconds = settings.refreshIntervalSeconds
         launchAtLogin = settings.launchAtLogin
         notifyOnFailure = settings.notifyOnFailure
@@ -240,6 +250,7 @@ final class SettingsViewModel {
         switch service {
         case .github: try await github.fetchLogin(token: token)
         case .vercel: try await vercel.fetchLogin(token: token)
+        case .eas: try await eas.fetchLogin(token: token)
         }
     }
 
@@ -256,6 +267,7 @@ final class SettingsViewModel {
         switch service {
         case .github: selectedGitHubAccountID
         case .vercel: selectedVercelAccountID
+        case .eas: selectedEASAccountID
         }
     }
 
@@ -263,6 +275,7 @@ final class SettingsViewModel {
         switch service {
         case .github: selectedGitHubAccountID = id
         case .vercel: selectedVercelAccountID = id
+        case .eas: selectedEASAccountID = id
         }
     }
 

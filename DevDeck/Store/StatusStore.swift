@@ -45,7 +45,7 @@ struct ScopedError: Sendable {
 @MainActor
 @Observable
 final class StatusStore {
-    private static let deploymentsPerProject = 10
+    static let deploymentsPerProject = 10
 
     private(set) var status: MenuBarStatus = .noData
     /// Agregado do serviço: notConfigured sem conta com token; failed se alguma conta falhou; senão loaded.
@@ -54,6 +54,9 @@ final class StatusStore {
     /// Uma entrada por conta com token. O popover usa para avisar cada conta com erro.
     private(set) var deploymentAccounts: [AccountOutcome<[Deployment]>] = []
     private(set) var pullRequestAccounts: [AccountOutcome<[PullRequest]>] = []
+    private(set) var buildsOutcome: SourceOutcome<[EASBuild]> = .notConfigured
+    private(set) var buildAccounts: [AccountOutcome<[EASBuild]>] = []
+    private(set) var builds: [EASBuild] = []
     /// Dados de todas as contas que carregaram, sem duplicata.
     private(set) var deployments: [Deployment] = []
     private(set) var pullRequests: [PullRequest] = []
@@ -73,23 +76,28 @@ final class StatusStore {
 
     /// Lidos direto dos Ajustes, somados entre as contas: a aba mostra "nada marcado" logo após salvar.
     var markedProjectCount: Int { markedCount(.vercel) { $0.projectIds.count } }
+    var markedBuildProjectCount: Int { markedCount(.eas) { $0.projectIds.count } }
     var markedRepositoryCount: Int { markedCount(.github) { $0.repositories.count } }
     var markedOrganizationCount: Int { markedCount(.github) { $0.organizations.count } }
 
     let keychain: any KeychainStore
-    private let vercel: any VercelClientProtocol
+    let vercel: any VercelClientProtocol
     let github: any GitHubClientProtocol
+    let eas: any EASClientProtocol
     let settings: SettingsStore
     private let notifications: any NotificationPosting
     private var failureTracker = DeployFailureTracker()
+    private var buildFailureTracker = DeployFailureTracker()
 
     init(
         keychain: any KeychainStore,
         vercel: any VercelClientProtocol,
         github: any GitHubClientProtocol,
         settings: SettingsStore,
-        notifications: any NotificationPosting = NoopNotificationService()
+        notifications: any NotificationPosting = NoopNotificationService(),
+        eas: any EASClientProtocol = EASClient()
     ) {
+        self.eas = eas
         self.keychain = keychain
         self.vercel = vercel
         self.github = github
@@ -120,6 +128,7 @@ final class StatusStore {
             && lastPullRequestsFetchAt.map { Date().timeIntervalSince($0) < window } == true
         let reusePullRequests = !pullRequestAccounts.isEmpty && (backedOff || recentlyFetched)
         async let deploymentsLoaded = loadDeployments()
+        async let buildsLoaded = loadBuilds()
         let deploymentResults = await deploymentsLoaded
         let pullRequestResults: [AccountOutcome<[PullRequest]>]
         if reusePullRequests {
@@ -132,6 +141,10 @@ final class StatusStore {
             })
         }
 
+        let buildResults = await buildsLoaded
+        buildAccounts = buildResults
+        buildsOutcome = Self.aggregate(buildResults, merge: Self.uniqueBuilds)
+        builds = Self.uniqueBuilds(Self.loaded(buildResults))
         deploymentAccounts = deploymentResults
         pullRequestAccounts = pullRequestResults
         deploymentsOutcome = Self.aggregate(deploymentResults, merge: Self.uniqueDeployments)
@@ -141,9 +154,20 @@ final class StatusStore {
         status = Self.aggregate(
             loadedDeployments: deployments,
             deploymentsFailed: deploymentsOutcome.isFailed,
-            pullRequestsFailed: pullRequestsOutcome.isFailed
+            pullRequestsFailed: pullRequestsOutcome.isFailed,
+            loadedBuilds: builds,
+            buildsFailed: buildsOutcome.isFailed
         )
         lastRefreshAt = Date()
+        await notifyNewFailures(deploymentResults, buildResults)
+        await expansion.refresh(deployments: deployments, pullRequests: pullRequests)
+    }
+
+    /// Deploys e builds que passaram a falhar. Só avança o baseline quando alguma conta trouxe dados.
+    private func notifyNewFailures(
+        _ deploymentResults: [AccountOutcome<[Deployment]>],
+        _ buildResults: [AccountOutcome<[EASBuild]>]
+    ) async {
         if deploymentResults.contains(where: { $0.outcome.value != nil }) {
             let newlyFailed = failureTracker.record(deployments)
             if settings.notifyOnFailure {
@@ -152,7 +176,14 @@ final class StatusStore {
                 }
             }
         }
-        await expansion.refresh(deployments: deployments, pullRequests: pullRequests)
+        if buildResults.contains(where: { $0.outcome.value != nil }) {
+            let newlyFailed = buildFailureTracker.record(builds) { $0.state == .errored }
+            if settings.notifyOnFailure {
+                for build in newlyFailed {
+                    await notifications.notifyBuildFailed(build)
+                }
+            }
+        }
     }
 
     /// Espera entre refreshes com o popover aberto: 15 s, ou o que falta do backoff do GitHub.
@@ -190,133 +221,6 @@ final class StatusStore {
         return (jobs, readFailures)
     }
 
-    private func loadDeployments() async -> [AccountOutcome<[Deployment]>] {
-        let accounts = settings.accounts(for: .vercel)
-        let (jobs, readFailures) = connectedAccounts(.vercel)
-        let client = vercel
-        let limit = Self.deploymentsPerProject
-        let fetched = await withTaskGroup(of: AccountOutcome<[Deployment]>.self) { group in
-            for job in jobs {
-                group.addTask { await Self.deployments(for: job, client: client, limit: limit) }
-            }
-            var results: [AccountOutcome<[Deployment]>] = []
-            for await result in group {
-                results.append(result)
-            }
-            return results
-        }
-        let failures = readFailures.map {
-            AccountOutcome<[Deployment]>(account: $0.account, outcome: .failed($0.error))
-        }
-        return Self.inAccountOrder(fetched + failures, accounts)
-    }
-
-    private func loadPullRequests() async -> [AccountOutcome<[PullRequest]>] {
-        let accounts = settings.accounts(for: .github)
-        let (jobs, readFailures) = connectedAccounts(.github)
-        let client = github
-        let fetched = await withTaskGroup(of: AccountOutcome<[PullRequest]>.self) { group in
-            for job in jobs {
-                group.addTask { await Self.pullRequests(for: job, client: client) }
-            }
-            var results: [AccountOutcome<[PullRequest]>] = []
-            for await result in group {
-                results.append(result)
-            }
-            return results
-        }
-        let failures = readFailures.map {
-            AccountOutcome<[PullRequest]>(account: $0.account, outcome: .failed($0.error))
-        }
-        return Self.inAccountOrder(fetched + failures, accounts)
-    }
-
-    nonisolated private static func deployments(
-        for job: AccountJob,
-        client: any VercelClientProtocol,
-        limit: Int
-    ) async -> AccountOutcome<[Deployment]> {
-        let monitored = job.selection.projectIds
-        // Nada marcado: a conta não busca nada e não conta para o ícone.
-        guard !monitored.isEmpty else {
-            return AccountOutcome(account: job.account, outcome: .loaded([]))
-        }
-        let teamId = job.selection.teamId
-        do {
-            let projects = try await client.fetchProjects(token: job.token, teamId: teamId)
-                .filter { monitored.contains($0.id) }
-            let deployments = try await withThrowingTaskGroup(of: [Deployment].self) { group in
-                for project in projects {
-                    group.addTask {
-                        try await client.fetchDeployments(
-                            projectId: project.id,
-                            token: job.token,
-                            teamId: teamId,
-                            limit: limit
-                        )
-                    }
-                }
-                var all: [Deployment] = []
-                for try await batch in group {
-                    all += batch
-                }
-                return all
-            }
-            let tagged = deployments.map { deployment in
-                var copy = deployment
-                copy.accountId = job.account.id
-                return copy
-            }
-            return AccountOutcome(account: job.account, outcome: .loaded(tagged))
-        } catch {
-            return AccountOutcome(account: job.account, outcome: .failed(error))
-        }
-    }
-
-    /// Uma query por organização marcada: `org:` com vários valores não é garantido como OR na busca.
-    nonisolated private static func pullRequests(
-        for job: AccountJob,
-        client: any GitHubClientProtocol
-    ) async -> AccountOutcome<[PullRequest]> {
-        let repositories = job.selection.repositories
-        let organizations = job.selection.organizations
-        // Nada marcado em nenhuma das duas fontes: não busca nada.
-        guard !repositories.isEmpty || !organizations.isEmpty else {
-            return AccountOutcome(account: job.account, outcome: .loaded([]))
-        }
-        // Cada fonte (busca dos repositórios e uma por organização) falha sozinha: o erro de uma org
-        // não apaga os PRs das outras fontes. Só falha a conta se nenhuma fonte carregou.
-        var pullRequests: [PullRequest] = []
-        var partialErrors: [ScopedError] = []
-        var loadedSources = 0
-        if !repositories.isEmpty {
-            do {
-                pullRequests += try await client.fetchPullRequests(token: job.token)
-                    .filter { repositories.contains($0.repository) }
-                loadedSources += 1
-            } catch {
-                partialErrors.append(ScopedError(scope: "repositórios", error: error))
-            }
-        }
-        for login in organizations.sorted() {
-            do {
-                pullRequests += try await client.fetchOrganizationPullRequests(login: login, token: job.token)
-                loadedSources += 1
-            } catch {
-                partialErrors.append(ScopedError(scope: login, error: error))
-            }
-        }
-        if loadedSources == 0, let first = partialErrors.first {
-            return AccountOutcome(account: job.account, outcome: .failed(first.error))
-        }
-        let tagged = pullRequests.map { pullRequest in
-            var copy = pullRequest
-            copy.accountId = job.account.id
-            return copy
-        }
-        return AccountOutcome(account: job.account, outcome: .loaded(tagged), partialErrors: partialErrors)
-    }
-
     /// Ordem da lista de contas, para o aviso por conta sair sempre na mesma ordem.
     static func inAccountOrder<Element: Sendable>(
         _ results: [AccountOutcome<[Element]>],
@@ -324,60 +228,5 @@ final class StatusStore {
     ) -> [AccountOutcome<[Element]>] {
         let position = Dictionary(uniqueKeysWithValues: accounts.enumerated().map { ($1.id, $0) })
         return results.sorted { (position[$0.account.id] ?? 0) < (position[$1.account.id] ?? 0) }
-    }
-}
-
-extension StatusStore {
-    /// Vermelho se o deploy mais recente de algum projeto falhou, em qualquer conta (mesmo com erro de outra fonte);
-    /// cinza se alguma fonte configurada falhou ou se não há deploy; verde caso contrário.
-    static func aggregate(
-        loadedDeployments: [Deployment],
-        deploymentsFailed: Bool,
-        pullRequestsFailed: Bool
-    ) -> MenuBarStatus {
-        let latest = latestPerProject(loadedDeployments)
-        if latest.contains(where: { $0.state == .error }) {
-            return .failed
-        }
-        if deploymentsFailed || pullRequestsFailed { return .noData }
-        return latest.isEmpty ? .noData : .ok
-    }
-
-    /// Deploy mais recente de cada projeto. Usado pelo status e pelo popover.
-    static func latestPerProject(_ deployments: [Deployment]) -> [Deployment] {
-        Dictionary(grouping: deployments, by: \.projectId)
-            .values
-            .compactMap { $0.max { $0.createdAt < $1.createdAt } }
-    }
-
-    /// Repos e orgs marcados de todas as contas, sem duplicar: o mesmo PR pode vir de duas buscas ou de duas contas.
-    static func union(_ pullRequests: [PullRequest]) -> [PullRequest] {
-        var seen = Set<URL>()
-        return pullRequests
-            .filter { seen.insert($0.url).inserted }
-            .sorted { $0.updatedAt > $1.updatedAt }
-    }
-
-    /// Mesmo deploy visto por duas contas (time compartilhado) conta uma vez.
-    static func uniqueDeployments(_ deployments: [Deployment]) -> [Deployment] {
-        var seen = Set<String>()
-        return deployments.filter { seen.insert($0.id).inserted }
-    }
-
-    /// Agregado do serviço: sem conta com token, notConfigured; se alguma conta falhou, failed; senão o que carregou.
-    static func aggregate<Element: Sendable>(
-        _ accounts: [AccountOutcome<[Element]>],
-        merge: ([Element]) -> [Element]
-    ) -> SourceOutcome<[Element]> {
-        guard !accounts.isEmpty else { return .notConfigured }
-        if let failure = accounts.compactMap({ $0.outcome.error }).first {
-            return .failed(failure)
-        }
-        return .loaded(merge(loaded(accounts)))
-    }
-
-    /// Dados de todas as contas que carregaram, num único array.
-    static func loaded<Element: Sendable>(_ accounts: [AccountOutcome<[Element]>]) -> [Element] {
-        accounts.flatMap { $0.outcome.value ?? [] }
     }
 }

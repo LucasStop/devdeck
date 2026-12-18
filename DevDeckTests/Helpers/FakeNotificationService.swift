@@ -8,4 +8,10 @@ final class FakeNotificationService: NotificationPosting {
     func notifyDeployFailed(_ deployment: Deployment) async {
         notifiedDeployments.append(deployment)
     }
+
+    private(set) var notifiedBuilds: [EASBuild] = []
+
+    func notifyBuildFailed(_ build: EASBuild) async {
+        notifiedBuilds.append(build)
+    }
 }
