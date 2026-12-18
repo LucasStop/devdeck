@@ -7,6 +7,7 @@ enum SettingsTab: Hashable {
     case github
     case vercel
     case eas
+    case servers
 }
 
 /// Tela de Ajustes (D04 v2, D07): abas Geral, GitHub e Vercel. Cada aba de serviço começa pela lista de contas.
@@ -38,6 +39,9 @@ struct SettingsView: View {
                 easTab
                     .tabItem { Label("EAS", systemImage: "hammer") }
                     .tag(SettingsTab.eas)
+                serversTab
+                    .tabItem { Label("Servidores", systemImage: "server.rack") }
+                    .tag(SettingsTab.servers)
             }
 
             if let message = model.errorMessage {
@@ -191,6 +195,10 @@ struct SettingsView: View {
 #if DEBUG
 #Preview("Ajustes — Geral") {
     SettingsView(model: PreviewData.makeSettingsViewModel(), initialTab: .general)
+}
+
+#Preview("Ajustes — Servidores") {
+    SettingsView(model: PreviewData.makeSettingsViewModel(), initialTab: .servers)
 }
 
 #Preview("Ajustes — EAS") {

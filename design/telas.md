@@ -61,3 +61,4 @@ Divergências do protótipo na implementação: (1) campo "Rótulo" acrescentado
 - 2026-12-02 (#65): D08 (aba Workflows) prototipada no Figma (padrão, vazio, erro parcial) e aprovada; US-07 aprovada. Figma reorganizado em seções (Componentes, Popover, Ajustes, Notificação, Histórico), node-ids inalterados.
 - 2026-12-02 (#62): D08 implementada (aba Workflows no popover).
 - 2026-12-18 (#85): D09 e D11 implementadas. Divergências: campo "Rótulo" na conta (mesmo padrão do D07); quatro abas até a de Servidores entrar; textos "Nada para mostrar ainda" e "Notificar quando um deploy ou build falhar" passam a citar Expo e build.
+- 2026-12-18 (#87): D10 e D12 implementadas só na parte HTTP; SFTP, SSH e métricas vêm nas próximas entregas.

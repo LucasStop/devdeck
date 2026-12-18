@@ -8,15 +8,17 @@ extension StatusStore {
         deploymentsFailed: Bool,
         pullRequestsFailed: Bool,
         loadedBuilds: [EASBuild] = [],
-        buildsFailed: Bool = false
+        buildsFailed: Bool = false,
+        serverHealth: [HTTPHealth] = []
     ) -> MenuBarStatus {
         let latest = latestPerProject(loadedDeployments)
         let latestBuilds = latestPerTarget(loadedBuilds)
-        if latest.contains(where: { $0.state == .error }) || latestBuilds.contains(where: { $0.state == .errored }) {
+        let failedSomething = latest.contains { $0.state == .error } || latestBuilds.contains { $0.state == .errored }
+        if failedSomething || serverHealth.contains(where: { !$0.isUp }) {
             return .failed
         }
         if deploymentsFailed || pullRequestsFailed || buildsFailed { return .noData }
-        return latest.isEmpty && latestBuilds.isEmpty ? .noData : .ok
+        return latest.isEmpty && latestBuilds.isEmpty && serverHealth.isEmpty ? .noData : .ok
     }
 
     /// Deploy mais recente de cada projeto. Usado pelo status e pelo popover.

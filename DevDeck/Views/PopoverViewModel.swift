@@ -102,6 +102,7 @@ enum PopoverTab: Hashable, CaseIterable, Sendable {
     case github
     case workflows
     case eas
+    case servers
 }
 
 enum SourceSection<Row: Equatable & Sendable>: Equatable, Sendable {
@@ -150,7 +151,7 @@ final class PopoverViewModel {
 
     var isUnconfigured: Bool {
         store.deploymentsOutcome.isNotConfigured && store.pullRequestsOutcome.isNotConfigured
-            && store.buildsOutcome.isNotConfigured
+            && store.buildsOutcome.isNotConfigured && !store.hasServers
     }
 
     var isRefreshing: Bool { store.isRefreshing }
@@ -223,6 +224,8 @@ final class PopoverViewModel {
             return workflowWarnings()
         case .eas:
             return buildWarnings()
+        case .servers:
+            return []
         }
     }
 
@@ -252,6 +255,8 @@ final class PopoverViewModel {
             if case let .rows(items) = workflowSection(matching: query) { items.count } else { 1 }
         case .eas:
             if case let .rows(items) = buildSection(matching: query) { items.count } else { 1 }
+        case .servers:
+            if case let .rows(items) = serverSection(matching: query) { items.count } else { 1 }
         }
         return rows + (store.expansion.expanded == nil ? 0 : 4)
     }
@@ -269,6 +274,7 @@ final class PopoverViewModel {
         switch key {
         case let .deployment(id): deploymentDetail(id: id)
         case .pullRequest: pullRequestDetail()
+        case .server: nil
         }
     }
 

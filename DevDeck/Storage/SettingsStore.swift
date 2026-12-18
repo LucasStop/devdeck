@@ -16,6 +16,7 @@ final class SettingsStore {
     private enum Key {
         static let accounts = "accounts"
         static let accountSelections = "accountSelections"
+        static let servers = "servers"
         static let refreshIntervalSeconds = "refreshIntervalSeconds"
         static let notifyOnFailure = "notifyOnFailure"
         static let launchAtLogin = "launchAtLogin"
@@ -97,6 +98,11 @@ final class SettingsStore {
         ] {
             preferences.set(nil, forKey: key)
         }
+    }
+
+    var servers: [Server] {
+        get { loadJSON([Server].self, key: Key.servers) ?? [] }
+        set { saveJSON(newValue, key: Key.servers) }
     }
 
     var refreshIntervalSeconds: Int {

@@ -57,6 +57,7 @@ final class StatusStore {
     private(set) var buildsOutcome: SourceOutcome<[EASBuild]> = .notConfigured
     private(set) var buildAccounts: [AccountOutcome<[EASBuild]>] = []
     private(set) var builds: [EASBuild] = []
+    private(set) var servers: [ServerStatus] = []
     /// Dados de todas as contas que carregaram, sem duplicata.
     private(set) var deployments: [Deployment] = []
     private(set) var pullRequests: [PullRequest] = []
@@ -84,6 +85,8 @@ final class StatusStore {
     let vercel: any VercelClientProtocol
     let github: any GitHubClientProtocol
     let eas: any EASClientProtocol
+    let healthChecker: any HTTPHealthChecking
+    let history: ServerHistory
     let settings: SettingsStore
     private let notifications: any NotificationPosting
     private var failureTracker = DeployFailureTracker()
@@ -95,9 +98,13 @@ final class StatusStore {
         github: any GitHubClientProtocol,
         settings: SettingsStore,
         notifications: any NotificationPosting = NoopNotificationService(),
-        eas: any EASClientProtocol = EASClient()
+        eas: any EASClientProtocol = EASClient(),
+        healthChecker: any HTTPHealthChecking = HTTPHealthChecker(),
+        history: ServerHistory = ServerHistory()
     ) {
         self.eas = eas
+        self.healthChecker = healthChecker
+        self.history = history
         self.keychain = keychain
         self.vercel = vercel
         self.github = github
@@ -129,6 +136,7 @@ final class StatusStore {
         let reusePullRequests = !pullRequestAccounts.isEmpty && (backedOff || recentlyFetched)
         async let deploymentsLoaded = loadDeployments()
         async let buildsLoaded = loadBuilds()
+        async let serversChecked = checkServers()
         let deploymentResults = await deploymentsLoaded
         let pullRequestResults: [AccountOutcome<[PullRequest]>]
         if reusePullRequests {
@@ -145,6 +153,7 @@ final class StatusStore {
         buildAccounts = buildResults
         buildsOutcome = Self.aggregate(buildResults, merge: Self.uniqueBuilds)
         builds = Self.uniqueBuilds(Self.loaded(buildResults))
+        servers = await serversChecked
         deploymentAccounts = deploymentResults
         pullRequestAccounts = pullRequestResults
         deploymentsOutcome = Self.aggregate(deploymentResults, merge: Self.uniqueDeployments)
@@ -156,7 +165,8 @@ final class StatusStore {
             deploymentsFailed: deploymentsOutcome.isFailed,
             pullRequestsFailed: pullRequestsOutcome.isFailed,
             loadedBuilds: builds,
-            buildsFailed: buildsOutcome.isFailed
+            buildsFailed: buildsOutcome.isFailed,
+            serverHealth: servers.map(\.health)
         )
         lastRefreshAt = Date()
         await notifyNewFailures(deploymentResults, buildResults)
