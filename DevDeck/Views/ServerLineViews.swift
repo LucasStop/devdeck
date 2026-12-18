@@ -40,8 +40,22 @@ struct ServerLineView: View {
             .accessibilityLabel("\(row.title), \(row.detail)")
             .accessibilityValue(expanded ? "expandido" : "recolhido")
 
-            if expanded, row.showsChart {
-                ServerDetailView(samples: row.samples)
+            if expanded {
+                if !row.servicesLine.isEmpty {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.servicesTitle).font(.caption.weight(.medium))
+                        Text(row.servicesLine).font(.caption).foregroundStyle(.secondary)
+                    }
+                    .padding(.leading, 44)
+                    .padding(.trailing, 10)
+                    .padding(.bottom, 6)
+                }
+                if row.showsChart {
+                    ServerDetailView(samples: row.samples)
+                }
+                if let metrics = row.metrics {
+                    ServerMetricsView(state: metrics, uptimePrefix: row.uptimePrefix, now: model.now)
+                }
             }
         }
         .background {

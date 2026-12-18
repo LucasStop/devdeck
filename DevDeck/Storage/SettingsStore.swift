@@ -107,11 +107,11 @@ final class SettingsStore {
     }
 
     /// Chave pública fixada no primeiro uso. Trocar host ou porta fixa de novo.
-    func hostKey(for serverId: UUID, target: SFTPSettings) -> String? {
+    func hostKey(for serverId: UUID, target: SSHEndpoint) -> String? {
         hostKeys[Self.hostKeyID(serverId, target)]
     }
 
-    func setHostKey(_ hostKey: String, for serverId: UUID, target: SFTPSettings) {
+    func setHostKey(_ hostKey: String, for serverId: UUID, target: SSHEndpoint) {
         var all = hostKeys
         all[Self.hostKeyID(serverId, target)] = hostKey
         saveJSON(all, key: Key.hostKeys)
@@ -125,7 +125,7 @@ final class SettingsStore {
         loadJSON([String: String].self, key: Key.hostKeys) ?? [:]
     }
 
-    private static func hostKeyID(_ serverId: UUID, _ target: SFTPSettings) -> String {
+    private static func hostKeyID(_ serverId: UUID, _ target: SSHEndpoint) -> String {
         "\(serverId.uuidString)|\(target.host):\(target.port)"
     }
 

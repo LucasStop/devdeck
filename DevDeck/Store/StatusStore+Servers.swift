@@ -5,12 +5,12 @@ struct SFTPAttempt: Sendable {
     /// Recusa de autenticação suspende as tentativas (fail2ban), até isso passar ou os Ajustes mudarem.
     static let suspension: TimeInterval = 900
 
-    let settings: SFTPSettings
+    let settings: SSHEndpoint
     let secret: String
     let health: SFTPHealth
     let date: Date
 
-    func stillValid(for settings: SFTPSettings, secret: String, window: TimeInterval, now: Date) -> Bool {
+    func stillValid(for settings: SSHEndpoint, secret: String, window: TimeInterval, now: Date) -> Bool {
         guard self.settings == settings, self.secret == secret else { return false }
         let age = now.timeIntervalSince(date)
         return age < (health == .authRefused ? Self.suspension : window)
@@ -30,7 +30,9 @@ extension StatusStore {
                 group.addTask {
                     async let http = self.checkHTTP(server)
                     async let sftp = self.checkSFTP(server, window: window, now: now)
-                    return (index, ServerStatus(server: server, http: await http, sftp: await sftp))
+                    async let ssh = self.checkSSH(server, window: window, now: now)
+                    let status = ServerStatus(server: server, http: await http, sftp: await sftp, ssh: await ssh)
+                    return (index, status)
                 }
             }
             var all: [(Int, ServerStatus)] = []

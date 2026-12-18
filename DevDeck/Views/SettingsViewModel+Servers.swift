@@ -74,7 +74,7 @@ extension SettingsViewModel {
     /// Mensagem do primeiro servidor que não dá para checar. nil = todos válidos.
     var serverError: String? {
         for server in servers {
-            if !server.usesHTTP, server.sftp == nil {
+            if !server.usesHTTP, server.sftp == nil, server.ssh == nil {
                 return "Marque ao menos uma verificação em \(server.name)."
             }
             if server.usesHTTP, server.checkURL == nil {
@@ -82,6 +82,12 @@ extension SettingsViewModel {
             }
             if server.sftp?.isComplete == false {
                 return "Preencha host, porta e usuário do SFTP em \(server.name)."
+            }
+            if server.ssh?.endpoint.isComplete == false {
+                return "Preencha host, porta e usuário do SSH em \(server.name)."
+            }
+            if server.ssh?.hasValidPattern == false {
+                return "Serviços vigiados em \(server.name): use letras, números e @ . _ * -."
             }
         }
         return nil
@@ -92,8 +98,12 @@ extension SettingsViewModel {
         for (id, secret) in serverSecretDrafts where !secret.isEmpty && servers.contains(where: { $0.id == id }) {
             try keychain.save(secret, for: .sftp(id))
         }
+        for (id, secret) in sshSecretDrafts where !secret.isEmpty && servers.contains(where: { $0.id == id }) {
+            try keychain.save(secret, for: .ssh(id))
+        }
         for removed in settings.servers where !servers.contains(where: { $0.id == removed.id }) {
             try keychain.delete(for: .sftp(removed.id))
+            try keychain.delete(for: .ssh(removed.id))
         }
     }
 
@@ -103,5 +113,6 @@ extension SettingsViewModel {
         }
         settings.servers = servers
         serverSecretDrafts = [:]
+        sshSecretDrafts = [:]
     }
 }
