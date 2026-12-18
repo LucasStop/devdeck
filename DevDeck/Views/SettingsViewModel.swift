@@ -52,6 +52,7 @@ final class SettingsViewModel {
     var selectedServerID: UUID?
     /// Senha ou chave digitada, por servidor. Só vai para o Keychain no `save()`.
     var serverSecretDrafts: [UUID: String] = [:]
+    var sshSecretDrafts: [UUID: String] = [:]
     private(set) var errorMessage: String?
 
     let keychain: any KeychainStore

@@ -64,3 +64,5 @@ Divergências do protótipo na implementação: (1) campo "Rótulo" acrescentado
 - 2026-12-18 (#87): D10 e D12 implementadas só na parte HTTP; SFTP, SSH e métricas vêm nas próximas entregas.
 - 2026-12-18: D10 v4 e D11 v2 aprovadas (ícones oficiais nas abas, Vercel em círculo, abas na largura do conteúdo).
 - 2026-12-18: D10 e D12 ganharam a parte SFTP; SSH e métricas na próxima entrega.
+- 2026-12-18: D03 v2, D04 v3 e D11 v3 aprovadas (textos citam Expo e build; campo Rótulo).
+- 2026-12-18: D10 e D12 completas com SSH (serviços, métricas, prefixo de comando).

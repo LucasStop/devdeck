@@ -89,6 +89,9 @@ final class StatusStore {
     let history: ServerHistory
     let sftpChecker: any SFTPHealthChecking
     var sftpAttempts: [UUID: SFTPAttempt] = [:]
+    let sshRunner: any SSHCommandRunning
+    var sshAttempts: [UUID: SSHAttempt] = [:]
+    var serverMetrics: [UUID: ServerMetricsState] = [:]
     let settings: SettingsStore
     private let notifications: any NotificationPosting
     private var failureTracker = DeployFailureTracker()
@@ -103,8 +106,10 @@ final class StatusStore {
         eas: any EASClientProtocol = EASClient(),
         healthChecker: any HTTPHealthChecking = HTTPHealthChecker(),
         history: ServerHistory = ServerHistory(),
-        sftpChecker: any SFTPHealthChecking = SFTPHealthChecker()
+        sftpChecker: any SFTPHealthChecking = SFTPHealthChecker(),
+        sshRunner: any SSHCommandRunning = SSHCommandRunner()
     ) {
+        self.sshRunner = sshRunner
         self.sftpChecker = sftpChecker
         self.eas = eas
         self.healthChecker = healthChecker
@@ -125,6 +130,7 @@ final class StatusStore {
 
     func toggleExpanded(_ key: LineKey) async {
         await expansion.toggle(key, deployments: deployments, pullRequests: pullRequests)
+        await loadMetrics()
     }
 
     /// `reusingPullRequestsWithin`: se a última busca de PRs for mais recente que isso (e tiver dado certo),
@@ -175,6 +181,7 @@ final class StatusStore {
         lastRefreshAt = Date()
         await notifyNewFailures(deploymentResults, buildResults)
         await expansion.refresh(deployments: deployments, pullRequests: pullRequests)
+        await loadMetrics()
     }
 
     /// Deploys e builds que passaram a falhar. Só avança o baseline quando alguma conta trouxe dados.

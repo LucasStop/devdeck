@@ -117,7 +117,7 @@ private final class FakeSFTPChecker: SFTPHealthChecking, @unchecked Sendable {
         self.health = health
     }
 
-    func check(_ settings: SFTPSettings, secret: String, knownHostKey: String?) async -> SFTPHealth {
+    func check(_ settings: SSHEndpoint, secret: String, knownHostKey: String?) async -> SFTPHealth {
         knownHostKeys.append(knownHostKey)
         return health
     }
@@ -128,7 +128,7 @@ private let sftpServer = Server(
     name: "Arquivos",
     httpURL: "",
     checksHTTP: false,
-    sftp: SFTPSettings(host: "exemplo.com.br", port: 22, user: "leitor")
+    sftp: SSHEndpoint(host: "exemplo.com.br", port: 22, user: "leitor")
 )
 
 @MainActor
@@ -195,11 +195,136 @@ struct SFTPStoreTests {
     }
 
     @Test func slowConnectionTimesOut() async {
-        let health = await SFTPHealthChecker.race(timeout: .milliseconds(20)) {
+        let health: Result<Int, SSHFailure> = await SSHSession.race(timeout: .milliseconds(20)) {
             try? await Task.sleep(for: .seconds(2))
-            return .authRefused
+            return .success(1)
         }
 
-        #expect(health == .failed(reason: "tempo esgotado"))
+        #expect(health == .failure(.failed(reason: "tempo esgotado")))
+    }
+}
+
+private final class FakeSSHRunner: SSHCommandRunning, @unchecked Sendable {
+    var result: Result<[String?], SSHFailure>
+    private(set) var commands: [[String]] = []
+
+    init(_ result: Result<[String?], SSHFailure>) {
+        self.result = result
+    }
+
+    func run(
+        _ commands: [String],
+        on endpoint: SSHEndpoint,
+        secret: String,
+        knownHostKey: String?
+    ) async -> Result<SSHOutput, SSHFailure> {
+        self.commands.append(commands)
+        return result.map { SSHOutput(hostKey: "k", outputs: $0, milliseconds: 24) }
+    }
+}
+
+private let runnerUnit = "actions.runner.org.no-1.service loaded active running GitHub Actions Runner"
+private let stoppedUnit = "actions.runner.org.no-2.service loaded inactive dead GitHub Actions Runner"
+
+private func sshServer(http: Bool = false, pattern: String = "actions.runner.*", prefix: String = "") -> Server {
+    var ssh = SSHSettings()
+    ssh.endpoint = SSHEndpoint(host: "exemplo.com.br", port: 22, user: "leitor")
+    ssh.servicePattern = pattern
+    ssh.commandPrefix = prefix
+    return Server(id: UUID(), name: "Nó", httpURL: "https://exemplo.com.br", checksHTTP: http, ssh: ssh)
+}
+
+@MainActor
+struct SSHStoreTests {
+    private func makeStore(_ server: Server, _ runner: FakeSSHRunner) -> StatusStore {
+        let settings = makeSettings(accounts: [])
+        settings.servers = [server]
+        return StatusStore(
+            keychain: FakeKeychainStore([.ssh(server.id): "senha-de-teste"]),
+            vercel: FakeVercelClient(),
+            github: FakeGitHubClient(),
+            settings: settings,
+            healthChecker: FakeHealthChecker(),
+            sshRunner: runner
+        )
+    }
+
+    @Test func stoppedServiceTurnsIconRed() async {
+        let store = makeStore(sshServer(), FakeSSHRunner(.success([runnerUnit + "\n" + stoppedUnit])))
+        await store.refresh()
+
+        #expect(store.status == .failed)
+        #expect(store.servers.first.map(ServerPresentation.detail) == "SSH 24 ms · 1 de 2 runners ativos")
+    }
+
+    @Test(arguments: ["", "lixo qualquer"])
+    func absentServiceTurnsIconRed(_ output: String) async {
+        let store = makeStore(sshServer(), FakeSSHRunner(.success([output])))
+        await store.refresh()
+
+        #expect(store.status == .failed)
+    }
+
+    @Test func prefixGoesBeforeEveryCommand() async {
+        let runner = FakeSSHRunner(.success([runnerUnit]))
+        let store = makeStore(sshServer(prefix: "wsl.exe -d Distro"), runner)
+        await store.refresh()
+
+        #expect(store.status == .ok)
+        #expect(runner.commands.first?.first?.hasPrefix("wsl.exe -d Distro systemctl ") == true)
+    }
+
+    @Test func metricsOnlyServerDoesNotConnectWhileCollapsed() async {
+        let server = sshServer(http: true, pattern: "")
+        let runner = FakeSSHRunner(.failure(.failed(reason: "sem resposta")))
+        let store = makeStore(server, runner)
+        await store.refresh()
+
+        #expect(runner.commands.isEmpty)
+        await store.toggleExpanded(.server(id: server.id))
+        #expect(store.serverMetrics[server.id] == .unavailable)
+        #expect(store.status == .ok)
+    }
+
+    @Test func refusedAuthStopsRetries() async {
+        let runner = FakeSSHRunner(.failure(.authRefused))
+        let store = makeStore(sshServer(), runner)
+        let start = Date()
+        _ = await store.checkServers(now: start)
+        _ = await store.checkServers(now: start.addingTimeInterval(600))
+
+        #expect(runner.commands.count == 1)
+    }
+}
+
+struct ServerMetricsTests {
+    @Test func readsEveryField() {
+        let metrics = ServerMetrics(outputs: [
+            "2.08 1.10 0.90 1/300 999", "8\n", "MemTotal: 1000 kB\nMemAvailable: 900 kB", "3060.5 1.0",
+            "Filesystem 1024-blocks Used Available Capacity Mounted\n/dev/sda 200 20 180 10% /", "45, 7", ""
+        ])
+
+        #expect(metrics?.load == 2.08)
+        #expect(metrics?.cpus == 8)
+        #expect(metrics?.memoryUsedKB == 100)
+        #expect(metrics?.diskUsedKB == 20)
+        #expect(metrics?.uptimeSeconds == 3060.5)
+        #expect(metrics?.gpuTemperature == 45)
+        #expect(metrics?.failedServices == 0)
+    }
+
+    @Test func toleratesGarbageAndMissingGPU() {
+        let metrics = ServerMetrics(outputs: ["x", "y", "z", "", "uma linha", nil, nil])
+
+        #expect(metrics?.load == nil)
+        #expect(metrics?.gpuUsage == nil)
+        #expect(ServerMetrics(outputs: Array(repeating: nil, count: 7)) == nil)
+    }
+
+    @Test func rejectsPatternWithShellCharacters() {
+        var ssh = SSHSettings()
+        ssh.servicePattern = "a\"; reboot"
+
+        #expect(!ssh.hasValidPattern)
     }
 }

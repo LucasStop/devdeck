@@ -25,6 +25,7 @@ extension SettingsView {
                         HStack(spacing: 12) {
                             Toggle("HTTP", isOn: Bindable(model).selectedServerChecksHTTP)
                             Toggle("SFTP", isOn: Bindable(model).selectedServerChecksSFTP)
+                            Toggle("SSH", isOn: Bindable(model).selectedServerChecksSSH)
                         }
                         .toggleStyle(.checkbox)
                     }
@@ -34,6 +35,9 @@ extension SettingsView {
                     }
                     if server.sftp != nil {
                         sftpFields
+                    }
+                    if server.ssh != nil {
+                        sshFields
                     }
                 }
             }
@@ -84,8 +88,34 @@ extension SettingsView {
             + "no primeiro acesso.")
     }
 
+    @ViewBuilder private var sshFields: some View {
+        serverField("Host SSH", text: Bindable(model).selectedSSHHost)
+        serverField("Porta SSH", text: Bindable(model).selectedSSHPort)
+        serverField("Usuário SSH", text: Bindable(model).selectedSSHUser)
+        LabeledContent("Chave privada SSH") {
+            SecureField(
+                "",
+                text: Bindable(model).selectedSSHSecret,
+                prompt: Text(model.selectedServerHasSSHSecret ? "Salva no Keychain" : "Cole aqui")
+            )
+            .textFieldStyle(.roundedBorder)
+            .labelsHidden()
+            .frame(width: 260)
+            .accessibilityLabel("Chave privada SSH")
+        }
+        serverField("Prefixo do comando", text: Bindable(model).selectedSSHPrefix)
+        serverField("Serviços vigiados", text: Bindable(model).selectedSSHPattern)
+        LabeledContent("Métricas") {
+            Toggle("CPU, memória, disco, GPU", isOn: Bindable(model).selectedSSHMetrics)
+                .toggleStyle(.checkbox)
+        }
+        helpText("Cada servidor liga só o que tem. Comandos só de leitura, sem sudo. Fora do ar ou serviço "
+            + "vigiado parado deixa o ícone vermelho.")
+    }
+
     private func checks(_ server: Server) -> String {
-        [server.usesHTTP ? "HTTP" : nil, server.sftp != nil ? "SFTP" : nil].compactMap { $0 }.joined(separator: " · ")
+        let names = [server.usesHTTP ? "HTTP" : nil, server.sftp.map { _ in "SFTP" }, server.ssh.map { _ in "SSH" }]
+        return names.compactMap { $0 }.joined(separator: " · ")
     }
 
     private func serverField(_ label: String, text: Binding<String>) -> some View {
