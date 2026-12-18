@@ -336,3 +336,44 @@ struct ServerMetricsTests {
         #expect(!ssh.hasValidPattern)
     }
 }
+
+@MainActor
+struct ConnectionTestTests {
+    private func makeModel(_ runner: FakeSSHRunner) -> SettingsViewModel {
+        SettingsViewModel(
+            keychain: FakeKeychainStore([:]), settings: makeSettings(accounts: []),
+            vercel: FakeVercelClient(), github: FakeGitHubClient(), sshRunner: runner, onSaved: {}
+        )
+    }
+
+    private func fillSSH(_ model: SettingsViewModel) {
+        model.addServer()
+        model.selectedServerChecksHTTP = false
+        model.selectedServerChecksSSH = true
+        model.selectedSSHHost = "no.exemplo.ts.net"
+        model.selectedSSHUser = "u"
+    }
+
+    @Test func testsTheDraftWithoutSaving() async {
+        let model = makeModel(FakeSSHRunner(.success([runnerUnit])))
+        fillSSH(model)
+        await model.testSelectedConnection()
+        #expect(model.selectedConnectionTest == .failed("SSH: falta a chave"))
+        model.selectedSSHSecret = "chave"
+        #expect(model.selectedConnectionTest == nil)
+        await model.testSelectedConnection()
+        guard case .succeeded = model.selectedConnectionTest else {
+            Issue.record("esperava sucesso")
+            return
+        }
+        #expect(model.settings.servers.isEmpty)
+    }
+
+    @Test func rejectsAnIncompleteDraft() async {
+        let model = makeModel(FakeSSHRunner(.success([runnerUnit])))
+        fillSSH(model)
+        model.selectedSSHHost = ""
+        await model.testSelectedConnection()
+        #expect(model.selectedConnectionTest == .failed("Preencha host, porta e usuário do SSH em Novo servidor."))
+    }
+}

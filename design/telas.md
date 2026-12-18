@@ -19,7 +19,7 @@ Fluxo e regras em [README.md](README.md). Tela só vai para desenvolvimento com 
 | D09 | Popover, aba EAS | US-08 | padrão | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf?node-id=46-255) | implementada | 2026-12-18 | v2; popover passa de 360 para 440 pt |
 | D10 | Popover, aba Servidores | US-09 | com falha, expandida | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf?node-id=63-284) | aprovada | 2026-12-18 | v3 com servidor só SSH (v2 aprovada em 2026-12-18, node 55-284); v2 com gráficos e métricas por SSH (versão anterior, sem métricas, aprovada em 2026-12-18, node 46-321); popover passa de 360 para 440 pt |
 | D11 | Ajustes, EAS | US-08 | padrão | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf?node-id=46-387) | implementada | 2026-12-18 | v2; popover passa de 360 para 440 pt |
-| D12 | Ajustes, Servidores | US-09 | padrão | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf?node-id=63-362) | aprovada | 2026-12-18 | v3 com servidor só SSH (v2 aprovada em 2026-12-18, node 55-325); v2 com gráficos e métricas por SSH (versão anterior, sem métricas, aprovada em 2026-12-18, node 46-492); popover passa de 360 para 440 pt |
+| D12 | Ajustes, Servidores | US-09 | padrão | [Figma](https://www.figma.com/design/2ESdZrdD6wRQttL7weEYEf?node-id=72-396) | aprovada | 2026-12-18 | v4 com Testar conexão e Aplicar (node 72-396; estados em 72-512); v3 com servidor só SSH (v2 aprovada em 2026-12-18, node 55-325); v2 com gráficos e métricas por SSH (versão anterior, sem métricas, aprovada em 2026-12-18, node 46-492); popover passa de 360 para 440 pt |
 
 Estados: padrão, vazio, carregando, erro (marcar os que se aplicam e foram prototipados).
 Status: rascunho, em revisão, aprovada, implementada.

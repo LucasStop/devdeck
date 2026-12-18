@@ -42,6 +42,7 @@ extension SettingsViewModel {
         set {
             guard let id = selectedServer?.id else { return }
             sshSecretDrafts[id] = newValue
+            connectionTests[id] = nil
         }
     }
 

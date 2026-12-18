@@ -165,6 +165,7 @@ Vercel (círculo), GitHub, GitHub Actions e Expo: imagesets template em `Assets.
 
 ## Componentes da aba Servidores
 
+- `ConnectionTestRow` (Ajustes): botão "Testar conexão" e resultado ao lado. Estados: sem teste, testando (botão desabilitado), conectado (verde, ✓) e falha (vermelho, ✕). "Aplicar" salva sem fechar a janela e só aparece na aba Servidores.
 - `ServerLineView`: estado em glifo e texto, gráfico curto quando há HTTP e idade da checagem. Estados: no ar, falhou, expandida.
 - `ResponseChart` (Swift Charts): com dados ou vazio; com eixos só no detalhe.
 - `ServerMetricsView` (rótulo, `ProgressView` e valor): lendo, indisponível e lidas.
