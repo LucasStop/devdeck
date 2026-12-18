@@ -10,7 +10,7 @@ Status do design system: aprovado em 2026-12-01
 Sem UI própria (CLI, API, biblioteca): manter só as seções que existirem (saída de terminal, mensagens, docs, e-mails) e marcar as demais como "N/A".
 
 ## 1. Brand
-- Produto: app de menu bar no Mac que mostra, num olhar, o status dos deploys da Vercel e a fila de PRs do GitHub.
+- Produto: app de menu bar no Mac que mostra, num olhar, o status dos deploys da Vercel, dos builds do EAS e a fila de PRs do GitHub.
 - Público: o próprio Lucas, uso diário no desktop, em olhadas de segundos.
 - Personalidade: discreto, nativo, direto, confiável.
 - Conceito visual: pilha de cards ("deck") em grafite; o ponto verde no card da frente é o estado "ok" do próprio app. Sem cor de marca: o verde é o mesmo `.green` do estado.
@@ -102,7 +102,7 @@ Todo componente documenta: anatomia, variantes, tamanhos, estados e comportament
 | Cartão / painel | | | | | |
 | Tabela / lista | lista do popover com altura do conteúdo até 360 pt; checkboxes de Ajustes com mínimo de 180 pt, sem altura fixa; lista de organizações sem rolagem (altura das linhas) | | vazio, carregando, erro, sem resultado, nada marcado | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E/a11y |
 | Lista de contas (seleção de conta, D07) | linha com avatar (círculo), nome (login ou rótulo), subtítulo "rótulo · token" (GitHub: "rótulo · token classic") e estado do token; selecionada com fundo de destaque | | padrão, selecionada, token salvo ("✓ token salvo", prototipado); token inválido ("token inválido", em vermelho), sem token, token não salvo e vazio (sem conta) são da implementação, não prototipados | `DevDeck/Views/SettingsAccounts.swift` | componente + a11y |
-| Navegação (barra, abas, breadcrumb) | abas do popover, barra própria de largura total em `DevDeck/Views/PopoverHeader.swift` (Vercel N / GitHub N / Workflows N; o contador de Workflows só aparece depois da primeira busca) e abas de Ajustes (Geral, GitHub, Vercel) | | ativo | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E |
+| Navegação (barra, abas, breadcrumb) | abas do popover, barra própria de largura total em `DevDeck/Views/PopoverHeader.swift` (Vercel N / GitHub N / Workflows N / EAS N, popover de 440 pt; o contador de Workflows só aparece depois da primeira busca) e abas de Ajustes (Geral, GitHub, Vercel, EAS) | | ativo | `DevDeck/Views/MenuBarView.swift`, `DevDeck/Views/SettingsView.swift` | componente + E2E |
 | Modal / diálogo / popover | | | | | |
 | Toast / alerta / banner | | | | | |
 | Avatar / selo / tag | | | | | |

@@ -1,0 +1,6 @@
+{"data":{"app":{"byId":{"builds":[
+  {"id":"b1","status":"ERRORED","platform":"IOS","buildProfile":"production",
+   "gitRef":"refs/heads/main","createdAt":"2026-12-18T10:00:00.000Z"},
+  {"id":"b2","status":"SOMETHING_NEW","platform":"ANDROID","buildProfile":null,
+   "gitRef":null,"createdAt":"2026-12-18T09:00:00Z"}
+]}}}}

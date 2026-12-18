@@ -2,10 +2,12 @@ import Foundation
 
 extension AccountService {
     /// Chave antiga do token deste serviço (versão de conta única).
-    var legacyKeychainAccount: KeychainAccount {
+    /// nil: o serviço não existia antes das contas, não há o que migrar.
+    var legacyKeychainAccount: KeychainAccount? {
         switch self {
         case .github: .legacyGitHub
         case .vercel: .legacyVercel
+        case .eas: nil
         }
     }
 }
@@ -28,8 +30,9 @@ struct AccountMigration {
         var legacyKeysToDelete: [KeychainAccount] = []
 
         for service in AccountService.allCases {
+            guard let legacyKey = service.legacyKeychainAccount else { continue }
             let carried = Self.carriedSelection(for: service, from: legacy)
-            let token = try keychain.read(for: service.legacyKeychainAccount)
+            let token = try keychain.read(for: legacyKey)
             guard token != nil || !carried.isEmpty else { continue }
 
             let account = Account(
@@ -40,7 +43,7 @@ struct AccountMigration {
             )
             if let token {
                 try keychain.save(token, for: account.keychainAccount)
-                legacyKeysToDelete.append(service.legacyKeychainAccount)
+                legacyKeysToDelete.append(legacyKey)
             }
             settings.setSelection(carried, for: account.id)
             accounts.append(account)
@@ -64,6 +67,8 @@ struct AccountMigration {
             return AccountSelection(repositories: legacy.repositories, organizations: legacy.organizations)
         case .vercel:
             return AccountSelection(teamId: legacy.teamId, projectIds: legacy.projectIds)
+        case .eas:
+            return AccountSelection()
         }
     }
 
@@ -71,6 +76,7 @@ struct AccountMigration {
         switch service {
         case .github: UUID(uuidString: "6F1C2B0A-5E8D-4C3B-9A7F-1D2E3F4A5B6C") ?? UUID()
         case .vercel: UUID(uuidString: "7A2D3C1B-6F9E-4D4C-8B8A-2E3F4A5B6C7D") ?? UUID()
+        case .eas: UUID()
         }
     }
 }

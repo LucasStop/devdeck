@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Popover da menu bar (D01 v2, D08): abas Vercel, GitHub e Workflows com contagem, busca da aba ativa,
+/// Popover da menu bar (D01 v2, D08, D09): abas Vercel, GitHub, Workflows e EAS com contagem, busca da aba ativa,
 /// lista com a altura do conteúdo (até 360 pt; acima disso rola) e rodapé sempre visível.
 /// Linhas expansíveis (D06) em `PopoverLines.swift`.
 struct MenuBarView: View {
@@ -22,7 +22,7 @@ struct MenuBarView: View {
             content(PopoverViewModel(store: store, opener: opener, now: context.date))
         }
         .padding(8)
-        .frame(width: 360)
+        .frame(width: 440)
         .onChange(of: tab) { _, newTab in
             query = ""
             // A aba Workflows só busca enquanto está aberta (zero custo fora dela).
@@ -56,7 +56,8 @@ struct MenuBarView: View {
                     selection: $tab,
                     deploymentCount: model.deploymentCount,
                     pullRequestCount: model.pullRequestCount,
-                    workflowCount: model.workflowCount
+                    workflowCount: model.workflowCount,
+                    buildCount: model.buildCount
                 )
                 PopoverSearchField(query: $query, prompt: searchPrompt)
                 // Até 8 linhas: lista sem scroll, na altura natural. Acima disso: ScrollView de 360 pt.
@@ -81,6 +82,7 @@ struct MenuBarView: View {
         case .vercel: "Buscar projeto"
         case .github: "Buscar PR ou repositório"
         case .workflows: "Buscar workflow, repositório ou branch"
+        case .eas: "Buscar projeto ou branch"
         }
     }
 
@@ -104,78 +106,60 @@ struct MenuBarView: View {
             }
             switch tab {
             case .vercel:
-                deploymentList(model.deploymentSection(matching: query), model)
+                sectionList(
+                    model.deploymentSection(matching: query),
+                    notConfigured: "Token da Vercel não configurado.",
+                    nothingMarked: "Nenhum projeto marcado. Escolha em Ajustes.",
+                    empty: "Nenhum deploy recente."
+                ) { DeploymentLineView(row: $0, model: model) }
             case .github:
-                pullRequestList(model.pullRequestSection(matching: query), model)
+                sectionList(
+                    model.pullRequestSection(matching: query),
+                    notConfigured: "Token do GitHub não configurado.",
+                    nothingMarked: "Nenhum repositório marcado. Escolha em Ajustes.",
+                    empty: "Nenhum PR aberto."
+                ) { PullRequestLineView(row: $0, model: model) }
             case .workflows:
-                workflowList(model.workflowSection(matching: query), model)
+                sectionList(
+                    model.workflowSection(matching: query),
+                    notConfigured: "Token do GitHub não configurado.",
+                    nothingMarked: "Nenhum repositório marcado. Escolha em Ajustes.",
+                    empty: "Nenhum workflow em andamento."
+                ) { WorkflowLineView(row: $0, model: model) }
+            case .eas:
+                sectionList(
+                    model.buildSection(matching: query),
+                    notConfigured: "Token da Expo não configurado.",
+                    nothingMarked: "Nenhum projeto marcado. Escolha em Ajustes.",
+                    empty: "Nenhum build recente."
+                ) { BuildLineView(row: $0, model: model) }
             }
         }
     }
 
     @ViewBuilder
-    private func deploymentList(_ section: SourceSection<DeploymentRow>, _ model: PopoverViewModel) -> some View {
+    private func sectionList<Row: Identifiable & Equatable & Sendable>(
+        _ section: SourceSection<Row>,
+        notConfigured: String,
+        nothingMarked: String,
+        empty: String,
+        @ViewBuilder line: @escaping (Row) -> some View
+    ) -> some View {
         switch section {
         case .notConfigured:
-            notice("Token da Vercel não configurado.")
+            notice(notConfigured)
         case .loading:
             emptyText("Consultando…")
         case .nothingMarked:
-            notice("Nenhum projeto marcado. Escolha em Ajustes.")
+            notice(nothingMarked)
         case let .failed(message):
             errorBlock(message)
         case .empty:
-            emptyText("Nenhum deploy recente.")
+            emptyText(empty)
         case .noMatch:
             emptyText("Nenhum resultado para a busca.")
         case let .rows(rows):
-            ForEach(rows) { row in
-                DeploymentLineView(row: row, model: model)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func pullRequestList(_ section: SourceSection<PullRequestRow>, _ model: PopoverViewModel) -> some View {
-        switch section {
-        case .notConfigured:
-            notice("Token do GitHub não configurado.")
-        case .loading:
-            emptyText("Consultando…")
-        case .nothingMarked:
-            notice("Nenhum repositório marcado. Escolha em Ajustes.")
-        case let .failed(message):
-            errorBlock(message)
-        case .empty:
-            emptyText("Nenhum PR aberto.")
-        case .noMatch:
-            emptyText("Nenhum resultado para a busca.")
-        case let .rows(rows):
-            ForEach(rows) { row in
-                PullRequestLineView(row: row, model: model)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func workflowList(_ section: SourceSection<WorkflowRow>, _ model: PopoverViewModel) -> some View {
-        switch section {
-        case .notConfigured:
-            notice("Token do GitHub não configurado.")
-        case .loading:
-            emptyText("Consultando…")
-        case .nothingMarked:
-            notice("Nenhum repositório marcado. Escolha em Ajustes.")
-        case let .failed(message):
-            errorBlock(message)
-        case .empty:
-            emptyText("Nenhum workflow em andamento.")
-        case .noMatch:
-            emptyText("Nenhum resultado para a busca.")
-        case let .rows(rows):
-            ForEach(rows) { row in
-                WorkflowLineView(row: row, model: model)
-            }
+            ForEach(rows) { line($0) }
         }
     }
 
@@ -183,7 +167,7 @@ struct MenuBarView: View {
         VStack(spacing: 8) {
             Text("Nada para mostrar ainda")
                 .font(.headline)
-            Text("Cole os tokens da Vercel e do GitHub em Ajustes. Eles ficam só no Keychain deste Mac.")
+            Text("Cole os tokens da Vercel, do GitHub ou da Expo em Ajustes. Eles ficam só no Keychain deste Mac.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -324,6 +308,21 @@ private extension View {
 
 #Preview("Popover — Workflows erro parcial") {
     MenuBarView(store: PreviewData.makeWorkflowPartialErrorStore(), initialTab: .workflows)
+        .previewFrame()
+}
+
+#Preview("Popover — EAS") {
+    MenuBarView(store: PreviewData.makeEASStore(), initialTab: .eas)
+        .previewFrame()
+}
+
+#Preview("Popover — EAS vazio") {
+    MenuBarView(store: PreviewData.makeEASStore(PreviewEASClient(isEmpty: true)), initialTab: .eas)
+        .previewFrame()
+}
+
+#Preview("Popover — EAS erro") {
+    MenuBarView(store: PreviewData.makeEASStore(PreviewEASClient(failure: APIError.unauthorized)), initialTab: .eas)
         .previewFrame()
 }
 

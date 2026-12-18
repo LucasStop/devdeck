@@ -60,6 +60,66 @@ struct PullRequestLineView: View {
     }
 }
 
+/// Linha de build da aba EAS (D09). Toque abre o build no navegador; não expande.
+struct BuildLineView: View {
+    let row: BuildRow
+    let model: PopoverViewModel
+
+    var body: some View {
+        Button {
+            model.open(row.url)
+        } label: {
+            HStack(spacing: 10) {
+                IconBadge(symbol: row.symbolName, tint: row.tone.color)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(row.projectName)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(1)
+                    Text(row.detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text(row.timeLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(row.projectName), \(row.detail), \(row.timeLabel)")
+    }
+}
+
+#if DEBUG
+private struct BuildLinePreview: View {
+    let state: EASBuildState
+
+    var body: some View {
+        BuildLineView(
+            row: BuildRow(
+                id: "1",
+                projectName: "Meu App",
+                detail: "meu-app · production · iOS · " + EASPresentation.label(for: state),
+                symbolName: EASPresentation.symbolName(for: state),
+                tone: EASPresentation.tone(for: state),
+                timeLabel: "há 2 min",
+                url: URL(filePath: "/")
+            ),
+            model: PopoverViewModel(store: PreviewData.makeEmptyStore(), opener: SystemURLOpener(), now: .now)
+        )
+        .frame(width: 424)
+    }
+}
+
+#Preview("Linha de build — falhou") { BuildLinePreview(state: .errored) }
+#Preview("Linha de build — pronto") { BuildLinePreview(state: .finished) }
+#Preview("Linha de build — compilando") { BuildLinePreview(state: .inProgress) }
+#endif
+
 /// Linha de execução de workflow da aba Workflows (D08). Toque abre a execução no navegador; não expande.
 struct WorkflowLineView: View {
     let row: WorkflowRow

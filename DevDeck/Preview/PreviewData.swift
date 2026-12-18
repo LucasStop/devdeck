@@ -108,10 +108,12 @@ enum PreviewData {
         let keychain = makeKeychain(accounts: [
             (githubPersonalAccount, "preview-github-personal"),
             (githubWorkAccount, "preview-github-work"),
-            (vercelPersonalAccount, "preview-vercel-personal")
+            (vercelPersonalAccount, "preview-vercel-personal"),
+            (easAccount, "preview-eas-personal")
         ])
         let settings = makeSettingsStore { store in
-            store.accounts = [githubPersonalAccount, githubWorkAccount, vercelPersonalAccount]
+            store.accounts = [githubPersonalAccount, githubWorkAccount, vercelPersonalAccount, easAccount]
+            store.setSelection(AccountSelection(projectIds: [PreviewEASClient.project.id]), for: easAccount.id)
             store.setSelection(
                 AccountSelection(repositories: ["lucasstop/devdeck"], organizations: ["devdeck-org"]),
                 for: githubPersonalAccount.id
@@ -135,6 +137,7 @@ enum PreviewData {
             settings: settings,
             vercel: PreviewVercelClient.populated(),
             github: PreviewGitHubClient.populated(),
+            eas: PreviewEASClient(),
             onSaved: {}
         )
     }

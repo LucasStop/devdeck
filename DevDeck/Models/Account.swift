@@ -4,6 +4,7 @@ import Foundation
 enum AccountService: String, Codable, CaseIterable, Hashable, Sendable {
     case github
     case vercel
+    case eas
 }
 
 /// Conta de um serviço (pessoal, da empresa). O token fica no Keychain, na chave `keychainAccount`.
@@ -24,6 +25,7 @@ struct Account: Codable, Equatable, Hashable, Identifiable, Sendable {
 }
 
 /// O que uma conta monitora. GitHub usa `repositories` e `organizations`; Vercel usa `teamId` e `projectIds`.
+/// EAS usa `projectIds`.
 /// Tudo vazio por padrão: nada marcado não busca nada.
 struct AccountSelection: Codable, Equatable, Sendable {
     /// Time da Vercel. nil = conta pessoal.

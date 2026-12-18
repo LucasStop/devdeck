@@ -95,6 +95,28 @@ extension SettingsViewModel {
         }
     }
 
+    private func loadEASProjects() async {
+        easProjectsMessage = nil
+        guard let account = selectedAccount(for: .eas) else {
+            easProjects = []
+            easProjectsMessage = "Adicione uma conta da Expo para escolher os projetos."
+            return
+        }
+        guard let token = readToken(for: account) else {
+            easProjects = []
+            easProjectsMessage = "Salve o token da Expo para escolher os projetos."
+            return
+        }
+        isLoadingEASProjects = true
+        defer { isLoadingEASProjects = false }
+        do {
+            easProjects = try await eas.fetchProjects(token: token)
+        } catch {
+            easProjects = []
+            easProjectsMessage = SourceFailureMessage.text(resource: "os projetos", tokenOwner: "da Expo", error: error)
+        }
+    }
+
     func loadLists(for service: AccountService) async {
         switch service {
         case .github:
@@ -103,6 +125,8 @@ extension SettingsViewModel {
         case .vercel:
             await loadTeams()
             await loadProjects()
+        case .eas:
+            await loadEASProjects()
         }
     }
 }

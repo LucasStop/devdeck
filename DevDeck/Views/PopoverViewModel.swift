@@ -101,6 +101,7 @@ enum PopoverTab: Hashable, CaseIterable, Sendable {
     case vercel
     case github
     case workflows
+    case eas
 }
 
 enum SourceSection<Row: Equatable & Sendable>: Equatable, Sendable {
@@ -149,6 +150,7 @@ final class PopoverViewModel {
 
     var isUnconfigured: Bool {
         store.deploymentsOutcome.isNotConfigured && store.pullRequestsOutcome.isNotConfigured
+            && store.buildsOutcome.isNotConfigured
     }
 
     var isRefreshing: Bool { store.isRefreshing }
@@ -219,6 +221,8 @@ final class PopoverViewModel {
             ) + partialMessages(store.pullRequestAccounts, service: .github)
         case .workflows:
             return workflowWarnings()
+        case .eas:
+            return buildWarnings()
         }
     }
 
@@ -228,6 +232,7 @@ final class PopoverViewModel {
         }
         let label = RelativeTime.label(since: lastRefreshAt, now: now)
         let hasFailure = store.deploymentsOutcome.isFailed || store.pullRequestsOutcome.isFailed
+            || store.buildsOutcome.isFailed
         return hasFailure ? "Última consulta \(label)" : "Atualizado \(label)"
     }
 
@@ -245,6 +250,8 @@ final class PopoverViewModel {
             if case let .rows(items) = pullRequestSection(matching: query) { items.count } else { 1 }
         case .workflows:
             if case let .rows(items) = workflowSection(matching: query) { items.count } else { 1 }
+        case .eas:
+            if case let .rows(items) = buildSection(matching: query) { items.count } else { 1 }
         }
         return rows + (store.expansion.expanded == nil ? 0 : 4)
     }

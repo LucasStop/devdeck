@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Abas do popover (Vercel, GitHub, Workflows) com contagem. O contador de Workflows só aparece
+/// Abas do popover (Vercel, GitHub, Workflows, EAS) com contagem. O contador de Workflows só aparece
 /// depois da primeira busca (`workflowCount == nil` antes disso). Barra própria, não o segmented
 /// nativo: no macOS ele fica na largura do conteúdo, então aqui cada aba divide a largura igualmente.
 struct PopoverTabPicker: View {
@@ -8,6 +8,7 @@ struct PopoverTabPicker: View {
     let deploymentCount: Int
     let pullRequestCount: Int
     let workflowCount: Int?
+    let buildCount: Int
 
     private struct Item: Identifiable {
         let tab: PopoverTab
@@ -19,7 +20,8 @@ struct PopoverTabPicker: View {
         [
             Item(tab: .vercel, label: "Vercel \(deploymentCount)"),
             Item(tab: .github, label: "GitHub \(pullRequestCount)"),
-            Item(tab: .workflows, label: workflowCount.map { "Workflows \($0)" } ?? "Workflows")
+            Item(tab: .workflows, label: workflowCount.map { "Workflows \($0)" } ?? "Workflows"),
+            Item(tab: .eas, label: "EAS \(buildCount)")
         ]
     }
 
@@ -80,13 +82,20 @@ private struct TabPickerPreview: View {
     let workflowCount: Int?
 
     var body: some View {
-        PopoverTabPicker(selection: $tab, deploymentCount: 3, pullRequestCount: 3, workflowCount: workflowCount)
-            .frame(width: 344).padding(8)
+        PopoverTabPicker(
+            selection: $tab,
+            deploymentCount: 3,
+            pullRequestCount: 3,
+            workflowCount: workflowCount,
+            buildCount: 2
+        )
+            .frame(width: 424).padding(8)
     }
 }
 
 #Preview("Abas — Vercel") { TabPickerPreview(tab: .vercel, workflowCount: nil) }
 #Preview("Abas — GitHub") { TabPickerPreview(tab: .github, workflowCount: nil) }
+#Preview("Abas — EAS") { TabPickerPreview(tab: .eas, workflowCount: 3) }
 #Preview("Abas — Workflows com contador") { TabPickerPreview(tab: .workflows, workflowCount: 3) }
 #Preview("Abas — Workflows antes da busca") { TabPickerPreview(tab: .workflows, workflowCount: nil) }
 
@@ -95,7 +104,7 @@ private struct SearchFieldPreview: View {
     let prompt: String
 
     var body: some View {
-        PopoverSearchField(query: $query, prompt: prompt).frame(width: 344).padding(8)
+        PopoverSearchField(query: $query, prompt: prompt).frame(width: 424).padding(8)
     }
 }
 
