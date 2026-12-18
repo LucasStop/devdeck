@@ -50,10 +50,12 @@ final class SettingsViewModel {
     private(set) var selectedEASAccountID: UUID?
     var servers: [Server] = []
     var selectedServerID: UUID?
+    /// Senha ou chave digitada, por servidor. Só vai para o Keychain no `save()`.
+    var serverSecretDrafts: [UUID: String] = [:]
     private(set) var errorMessage: String?
 
-    private let keychain: any KeychainStore
-    private let settings: SettingsStore
+    let keychain: any KeychainStore
+    let settings: SettingsStore
     let vercel: any VercelClientProtocol
     let github: any GitHubClientProtocol
     let eas: any EASClientProtocol
@@ -161,6 +163,7 @@ final class SettingsViewModel {
             for account in removedAccounts {
                 try keychain.delete(for: account.keychainAccount)
             }
+            try saveServerSecrets()
         } catch {
             errorMessage = "Não deu para salvar o token no Keychain. Tente de novo."
             refreshTokenStates()
@@ -180,7 +183,7 @@ final class SettingsViewModel {
 
         commitAccounts()
 
-        settings.servers = servers
+        commitServers()
         settings.refreshIntervalSeconds = intervalSeconds
         settings.notifyOnFailure = notifyOnFailure
         if launchAtLogin != settings.launchAtLogin {

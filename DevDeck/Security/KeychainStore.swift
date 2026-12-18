@@ -10,6 +10,10 @@ struct KeychainAccount: Hashable, Sendable {
         KeychainAccount(rawValue: "\(account.service.rawValue).\(account.id.uuidString)")
     }
 
+    static func sftp(_ serverId: UUID) -> KeychainAccount {
+        KeychainAccount(rawValue: "server.\(serverId.uuidString).sftp")
+    }
+
     static let legacyGitHub = KeychainAccount(rawValue: "github_token")
     static let legacyVercel = KeychainAccount(rawValue: "vercel_token")
 }

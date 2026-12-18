@@ -18,11 +18,23 @@ extension SettingsView {
             } header: {
                 Text("Servidores")
             }
-            if model.selectedServer != nil {
+            if let server = model.selectedServer {
                 Section {
                     serverField("Nome", text: Bindable(model).selectedServerName)
-                    serverField("URL (HTTP)", text: Bindable(model).selectedServerURL)
-                    helpText("HTTP: resposta 2xx ou 3xx conta como no ar.")
+                    LabeledContent("Verificar") {
+                        HStack(spacing: 12) {
+                            Toggle("HTTP", isOn: Bindable(model).selectedServerChecksHTTP)
+                            Toggle("SFTP", isOn: Bindable(model).selectedServerChecksSFTP)
+                        }
+                        .toggleStyle(.checkbox)
+                    }
+                    if server.usesHTTP {
+                        serverField("URL (HTTP)", text: Bindable(model).selectedServerURL)
+                        helpText("HTTP: resposta 2xx ou 3xx conta como no ar.")
+                    }
+                    if server.sftp != nil {
+                        sftpFields
+                    }
                 }
             }
         }
@@ -36,7 +48,7 @@ extension SettingsView {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(server.name.isEmpty ? "Sem nome" : server.name)
-                Text("HTTP")
+                Text(checks(server))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -51,6 +63,29 @@ extension SettingsView {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder private var sftpFields: some View {
+        serverField("Host SFTP", text: Bindable(model).selectedSFTPHost)
+        serverField("Porta", text: Bindable(model).selectedSFTPPort)
+        serverField("Usuário", text: Bindable(model).selectedSFTPUser)
+        LabeledContent("Senha ou chave privada") {
+            SecureField(
+                "",
+                text: Bindable(model).selectedServerSecret,
+                prompt: Text(model.selectedServerHasSecret ? "Salva no Keychain" : "Cole aqui")
+            )
+            .textFieldStyle(.roundedBorder)
+            .labelsHidden()
+            .frame(width: 260)
+            .accessibilityLabel("Senha ou chave privada")
+        }
+        helpText("Chave ed25519 sem passphrase ou senha; fica só no Keychain. A chave do servidor é fixada "
+            + "no primeiro acesso.")
+    }
+
+    private func checks(_ server: Server) -> String {
+        [server.usesHTTP ? "HTTP" : nil, server.sftp != nil ? "SFTP" : nil].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func serverField(_ label: String, text: Binding<String>) -> some View {

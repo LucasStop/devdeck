@@ -24,8 +24,13 @@ struct ServerLineView: View {
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
-                    ResponseChart(samples: row.samples, tint: row.isUp ? .green : .red, showsAxes: false)
-                        .frame(width: 64, height: 18)
+                    if row.showsChart {
+                        ResponseChart(samples: row.samples, tint: row.isUp ? .green : .red, showsAxes: false)
+                            .frame(width: 64, height: 18)
+                    }
+                    Text(row.timeLabel)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
@@ -35,7 +40,7 @@ struct ServerLineView: View {
             .accessibilityLabel("\(row.title), \(row.detail)")
             .accessibilityValue(expanded ? "expandido" : "recolhido")
 
-            if expanded {
+            if expanded, row.showsChart {
                 ServerDetailView(samples: row.samples)
             }
         }

@@ -5,6 +5,12 @@ struct Server: Codable, Equatable, Hashable, Identifiable, Sendable {
     let id: UUID
     var name: String
     var httpURL: String
+    /// nil = verifica (cadastros anteriores ao SFTP).
+    var checksHTTP: Bool?
+    /// nil = SFTP desligado.
+    var sftp: SFTPSettings?
+
+    var usesHTTP: Bool { checksHTTP ?? true }
 
     /// URL pronta para a checagem. nil se não for http(s), sem host ou com usuário e senha embutidos.
     var checkURL: URL? {
@@ -31,10 +37,46 @@ enum HTTPHealth: Equatable, Sendable {
     }
 }
 
+struct SFTPSettings: Codable, Equatable, Hashable, Sendable {
+    var host: String
+    var port: Int
+    var user: String
+
+    static let empty = SFTPSettings(host: "", port: 22, user: "")
+
+    var isComplete: Bool { !host.isEmpty && !user.isEmpty && (1...65_535).contains(port) }
+}
+
+enum SFTPHealth: Equatable, Sendable {
+    /// `hostKey` é a chave pública do servidor, fixada no primeiro uso.
+    case connected(hostKey: String)
+    case authRefused
+    case hostKeyChanged
+    case failed(reason: String)
+
+    var isUp: Bool {
+        if case .connected = self { return true }
+        return false
+    }
+
+    /// Texto da linha.
+    var label: String {
+        switch self {
+        case .connected: "SFTP conectado"
+        case .authRefused: "SFTP: autenticação recusada"
+        case .hostKeyChanged: "SFTP: chave do servidor mudou"
+        case let .failed(reason): "SFTP: \(reason)"
+        }
+    }
+}
+
+/// nil em `http` ou `sftp` = checagem desligada.
 struct ServerStatus: Equatable, Identifiable, Sendable {
     let server: Server
-    let health: HTTPHealth
+    let http: HTTPHealth?
+    let sftp: SFTPHealth?
     var id: UUID { server.id }
+    var isUp: Bool { http?.isUp != false && sftp?.isUp != false }
 }
 
 struct ServerSample: Codable, Equatable, Sendable {

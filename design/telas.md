@@ -63,3 +63,4 @@ Divergências do protótipo na implementação: (1) campo "Rótulo" acrescentado
 - 2026-12-18 (#85): D09 e D11 implementadas. Divergências: campo "Rótulo" na conta (mesmo padrão do D07); quatro abas até a de Servidores entrar; textos "Nada para mostrar ainda" e "Notificar quando um deploy ou build falhar" passam a citar Expo e build.
 - 2026-12-18 (#87): D10 e D12 implementadas só na parte HTTP; SFTP, SSH e métricas vêm nas próximas entregas.
 - 2026-12-18: D10 v4 e D11 v2 aprovadas (ícones oficiais nas abas, Vercel em círculo, abas na largura do conteúdo).
+- 2026-12-18: D10 e D12 ganharam a parte SFTP; SSH e métricas na próxima entrega.

@@ -17,6 +17,7 @@ final class SettingsStore {
         static let accounts = "accounts"
         static let accountSelections = "accountSelections"
         static let servers = "servers"
+        static let hostKeys = "sshHostKeys"
         static let refreshIntervalSeconds = "refreshIntervalSeconds"
         static let notifyOnFailure = "notifyOnFailure"
         static let launchAtLogin = "launchAtLogin"
@@ -103,6 +104,29 @@ final class SettingsStore {
     var servers: [Server] {
         get { loadJSON([Server].self, key: Key.servers) ?? [] }
         set { saveJSON(newValue, key: Key.servers) }
+    }
+
+    /// Chave pública fixada no primeiro uso. Trocar host ou porta fixa de novo.
+    func hostKey(for serverId: UUID, target: SFTPSettings) -> String? {
+        hostKeys[Self.hostKeyID(serverId, target)]
+    }
+
+    func setHostKey(_ hostKey: String, for serverId: UUID, target: SFTPSettings) {
+        var all = hostKeys
+        all[Self.hostKeyID(serverId, target)] = hostKey
+        saveJSON(all, key: Key.hostKeys)
+    }
+
+    func removeHostKeys(for serverId: UUID) {
+        saveJSON(hostKeys.filter { !$0.key.hasPrefix(serverId.uuidString) }, key: Key.hostKeys)
+    }
+
+    private var hostKeys: [String: String] {
+        loadJSON([String: String].self, key: Key.hostKeys) ?? [:]
+    }
+
+    private static func hostKeyID(_ serverId: UUID, _ target: SFTPSettings) -> String {
+        "\(serverId.uuidString)|\(target.host):\(target.port)"
     }
 
     var refreshIntervalSeconds: Int {

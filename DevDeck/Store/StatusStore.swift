@@ -87,6 +87,8 @@ final class StatusStore {
     let eas: any EASClientProtocol
     let healthChecker: any HTTPHealthChecking
     let history: ServerHistory
+    let sftpChecker: any SFTPHealthChecking
+    var sftpAttempts: [UUID: SFTPAttempt] = [:]
     let settings: SettingsStore
     private let notifications: any NotificationPosting
     private var failureTracker = DeployFailureTracker()
@@ -100,8 +102,10 @@ final class StatusStore {
         notifications: any NotificationPosting = NoopNotificationService(),
         eas: any EASClientProtocol = EASClient(),
         healthChecker: any HTTPHealthChecking = HTTPHealthChecker(),
-        history: ServerHistory = ServerHistory()
+        history: ServerHistory = ServerHistory(),
+        sftpChecker: any SFTPHealthChecking = SFTPHealthChecker()
     ) {
+        self.sftpChecker = sftpChecker
         self.eas = eas
         self.healthChecker = healthChecker
         self.history = history
@@ -136,7 +140,7 @@ final class StatusStore {
         let reusePullRequests = !pullRequestAccounts.isEmpty && (backedOff || recentlyFetched)
         async let deploymentsLoaded = loadDeployments()
         async let buildsLoaded = loadBuilds()
-        async let serversChecked = checkServers()
+        async let serversChecked = checkServers(reusingWithin: window)
         let deploymentResults = await deploymentsLoaded
         let pullRequestResults: [AccountOutcome<[PullRequest]>]
         if reusePullRequests {
@@ -166,7 +170,7 @@ final class StatusStore {
             pullRequestsFailed: pullRequestsOutcome.isFailed,
             loadedBuilds: builds,
             buildsFailed: buildsOutcome.isFailed,
-            serverHealth: servers.map(\.health)
+            serversUp: servers.map(\.isUp)
         )
         lastRefreshAt = Date()
         await notifyNewFailures(deploymentResults, buildResults)

@@ -16,6 +16,19 @@ settings:
     CODE_SIGN_IDENTITY: "-"
     ENABLE_HARDENED_RUNTIME: YES
 
+packages:
+  # 0.12.x depende de um fork de swift-nio-ssh de terceiro; ver docs/decisoes.md.
+  Citadel:
+    url: https://github.com/orlandos-nl/Citadel.git
+    exactVersion: 0.11.1
+  # Pisos sem os avisos de segurança conhecidos em 2026-12-18.
+  swift-nio:
+    url: https://github.com/apple/swift-nio.git
+    from: 2.100.0
+  swift-crypto:
+    url: https://github.com/apple/swift-crypto.git
+    from: 3.15.1
+
 targets:
   DevDeck:
     type: application
@@ -24,6 +37,12 @@ targets:
       - path: DevDeck
         excludes:
           - "**/.gitkeep"
+    dependencies:
+      - package: Citadel
+      - package: swift-nio
+        product: NIOCore
+      - package: swift-crypto
+        product: Crypto
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.lucasstopinski.devdeck.app
