@@ -20,10 +20,8 @@ extension SettingsView {
             }
             if let server = model.selectedServer {
                 Section {
-                    serverField("Nome", text: server.name) { value in model.updateServer { $0.name = value } }
-                    serverField("URL (HTTP)", text: server.httpURL) { value in
-                        model.updateServer { $0.httpURL = value }
-                    }
+                    serverField("Nome", text: Bindable(model).selectedServerName)
+                    serverField("URL (HTTP)", text: Bindable(model).selectedServerURL)
                     helpText("HTTP: resposta 2xx ou 3xx conta como no ar.")
                 }
             }
@@ -55,13 +53,9 @@ extension SettingsView {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func serverField(
-        _ label: String,
-        text: String,
-        set: @escaping @MainActor @Sendable (String) -> Void
-    ) -> some View {
+    private func serverField(_ label: String, text: Binding<String>) -> some View {
         LabeledContent(label) {
-            TextField("", text: Binding(get: { text }, set: set))
+            TextField("", text: text)
                 .textFieldStyle(.roundedBorder)
                 .labelsHidden()
                 .frame(width: 260)

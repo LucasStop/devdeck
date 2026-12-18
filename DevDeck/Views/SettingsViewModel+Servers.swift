@@ -6,6 +6,16 @@ extension SettingsViewModel {
         servers.first { $0.id == selectedServerID } ?? servers.first
     }
 
+    var selectedServerName: String {
+        get { selectedServer?.name ?? "" }
+        set { updateServer { $0.name = newValue } }
+    }
+
+    var selectedServerURL: String {
+        get { selectedServer?.httpURL ?? "" }
+        set { updateServer { $0.httpURL = newValue } }
+    }
+
     func addServer() {
         let server = Server(id: UUID(), name: "Novo servidor", httpURL: "https://")
         servers.append(server)
