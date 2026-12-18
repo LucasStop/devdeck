@@ -53,6 +53,7 @@ final class SettingsViewModel {
     /// Senha ou chave digitada, por servidor. Só vai para o Keychain no `save()`.
     var serverSecretDrafts: [UUID: String] = [:]
     var sshSecretDrafts: [UUID: String] = [:]
+    var connectionTests: [UUID: ConnectionTest] = [:]
     private(set) var errorMessage: String?
 
     let keychain: any KeychainStore
@@ -60,6 +61,9 @@ final class SettingsViewModel {
     let vercel: any VercelClientProtocol
     let github: any GitHubClientProtocol
     let eas: any EASClientProtocol
+    let healthChecker: any HTTPHealthChecking
+    let sftpChecker: any SFTPHealthChecking
+    let sshRunner: any SSHCommandRunning
     private let onSaved: @MainActor () -> Void
 
     init(
@@ -68,8 +72,14 @@ final class SettingsViewModel {
         vercel: any VercelClientProtocol,
         github: any GitHubClientProtocol,
         eas: any EASClientProtocol = EASClient(),
+        healthChecker: any HTTPHealthChecking = HTTPHealthChecker(),
+        sftpChecker: any SFTPHealthChecking = SFTPHealthChecker(),
+        sshRunner: any SSHCommandRunning = SSHCommandRunner(),
         onSaved: @escaping @MainActor () -> Void
     ) {
+        self.healthChecker = healthChecker
+        self.sftpChecker = sftpChecker
+        self.sshRunner = sshRunner
         self.eas = eas
         self.keychain = keychain
         self.settings = settings

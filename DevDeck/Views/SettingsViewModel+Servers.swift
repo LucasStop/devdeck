@@ -31,6 +31,7 @@ extension SettingsViewModel {
     func updateServer(_ change: (inout Server) -> Void) {
         guard let id = selectedServer?.id, let index = servers.firstIndex(where: { $0.id == id }) else { return }
         change(&servers[index])
+        connectionTests[id] = nil
     }
 
     var selectedServerChecksHTTP: Bool {
@@ -63,6 +64,7 @@ extension SettingsViewModel {
         set {
             guard let id = selectedServer?.id else { return }
             serverSecretDrafts[id] = newValue
+            connectionTests[id] = nil
         }
     }
 
@@ -73,22 +75,24 @@ extension SettingsViewModel {
 
     /// Mensagem do primeiro servidor que não dá para checar. nil = todos válidos.
     var serverError: String? {
-        for server in servers {
-            if !server.usesHTTP, server.sftp == nil, server.ssh == nil {
-                return "Marque ao menos uma verificação em \(server.name)."
-            }
-            if server.usesHTTP, server.checkURL == nil {
-                return "URL inválida em \(server.name): use http:// ou https://, sem usuário nem senha."
-            }
-            if server.sftp?.isComplete == false {
-                return "Preencha host, porta e usuário do SFTP em \(server.name)."
-            }
-            if server.ssh?.endpoint.isComplete == false {
-                return "Preencha host, porta e usuário do SSH em \(server.name)."
-            }
-            if server.ssh?.hasValidPattern == false {
-                return "Serviços vigiados em \(server.name): use letras, números e @ . _ * -."
-            }
+        servers.lazy.compactMap { self.error(in: $0) }.first
+    }
+
+    func error(in server: Server) -> String? {
+        if !server.usesHTTP, server.sftp == nil, server.ssh == nil {
+            return "Marque ao menos uma verificação em \(server.name)."
+        }
+        if server.usesHTTP, server.checkURL == nil {
+            return "URL inválida em \(server.name): use http:// ou https://, sem usuário nem senha."
+        }
+        if server.sftp?.isComplete == false {
+            return "Preencha host, porta e usuário do SFTP em \(server.name)."
+        }
+        if server.ssh?.endpoint.isComplete == false {
+            return "Preencha host, porta e usuário do SSH em \(server.name)."
+        }
+        if server.ssh?.hasValidPattern == false {
+            return "Serviços vigiados em \(server.name): use letras, números e @ . _ * -."
         }
         return nil
     }

@@ -139,6 +139,9 @@ enum PreviewData {
             vercel: PreviewVercelClient.populated(),
             github: PreviewGitHubClient.populated(),
             eas: PreviewEASClient(),
+            healthChecker: PreviewHealthChecker(),
+            sftpChecker: PreviewSFTPChecker(),
+            sshRunner: PreviewSSHRunner(),
             onSaved: {}
         )
     }

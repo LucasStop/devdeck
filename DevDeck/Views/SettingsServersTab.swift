@@ -39,6 +39,9 @@ extension SettingsView {
                     if server.ssh != nil {
                         sshFields
                     }
+                    ConnectionTestRow(state: model.selectedConnectionTest) {
+                        Task { await model.testSelectedConnection() }
+                    }
                 }
             }
         }

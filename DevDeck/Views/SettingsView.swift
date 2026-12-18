@@ -54,6 +54,9 @@ struct SettingsView: View {
                 Spacer()
                 Button("Cancelar", action: closeWindow)
                     .keyboardShortcut(.cancelAction)
+                if selectedTab == .servers {
+                    Button("Aplicar") { Task { await model.save() } }
+                }
                 Button("Salvar", action: save)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
