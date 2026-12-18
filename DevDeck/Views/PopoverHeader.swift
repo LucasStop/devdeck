@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Abas do popover (Vercel, GitHub, Workflows, EAS, Servidores) com contagem. O contador de Workflows só aparece
 /// depois da primeira busca (`workflowCount == nil` antes disso). Barra própria, não o segmented
-/// nativo: no macOS ele fica na largura do conteúdo, então aqui cada aba divide a largura igualmente.
+/// nativo: ele não mostra ícone com texto. Cada aba fica na largura do próprio conteúdo.
 struct PopoverTabPicker: View {
     @Binding var selection: PopoverTab
     let deploymentCount: Int
@@ -14,22 +14,34 @@ struct PopoverTabPicker: View {
     private struct Item: Identifiable {
         let tab: PopoverTab
         let label: String
+        let icon: Image
         var id: PopoverTab { tab }
+    }
+
+    private var workflowLabel: String {
+        workflowCount.map { "Workflows \($0)" } ?? "Workflows"
     }
 
     private var items: [Item] {
         [
-            Item(tab: .vercel, label: "Vercel \(deploymentCount)"),
-            Item(tab: .github, label: "GitHub \(pullRequestCount)"),
-            Item(tab: .workflows, label: workflowCount.map { "Workflows \($0)" } ?? "Workflows"),
-            Item(tab: .eas, label: "EAS \(buildCount)"),
-            Item(tab: .servers, label: "Servidores \(failingServerCount)")
+            Item(tab: .vercel, label: "Vercel \(deploymentCount)", icon: Image(.iconVercel)),
+            Item(tab: .github, label: "GitHub \(pullRequestCount)", icon: Image(.iconGitHub)),
+            Item(tab: .workflows, label: workflowLabel, icon: Image(.iconActions)),
+            Item(tab: .eas, label: "EAS \(buildCount)", icon: Image(.iconExpo)),
+            Item(
+                tab: .servers,
+                label: "Servidores \(failingServerCount)",
+                icon: Image(systemName: "rectangle.grid.1x2.fill")
+            )
         ]
     }
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(items) { item in
+                if item.tab != .vercel {
+                    Spacer(minLength: 2)
+                }
                 tabButton(item)
             }
         }
@@ -44,11 +56,19 @@ struct PopoverTabPicker: View {
         return Button {
             selection = item.tab
         } label: {
-            Text(item.label)
-                .font(.callout)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
+            HStack(spacing: 3) {
+                item.icon
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 11, height: 11)
+                    .accessibilityHidden(true)
+                Text(item.label)
+                    .font(.callout)
+                    .lineLimit(1)
+            }
+            .fixedSize()
+            .padding(.horizontal, 5)
+            .padding(.vertical, 4)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
