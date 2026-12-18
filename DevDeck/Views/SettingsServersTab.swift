@@ -18,7 +18,7 @@ extension SettingsView {
             } header: {
                 Text("Servidores")
             }
-            if let server = model.selectedServer {
+            if model.selectedServer != nil {
                 Section {
                     serverField("Nome", text: Bindable(model).selectedServerName)
                     serverField("URL (HTTP)", text: Bindable(model).selectedServerURL)
