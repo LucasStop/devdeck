@@ -46,8 +46,9 @@ struct ServerMetrics: Equatable, Sendable {
         if let line = outputs[5]?.split(whereSeparator: \.isNewline).first {
             let columns = line.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
             if columns.count == 2 {
-                gpuTemperature = Int(columns[0])
-                gpuUsage = Int(columns[1])
+                // Alguns drivers respondem com casas decimais ("44.40").
+                gpuTemperature = Double(columns[0]).map { Int($0.rounded()) }
+                gpuUsage = Double(columns[1]).map { Int($0.rounded()) }
             }
         }
         failedServices = outputs[6].map { Self.services(in: $0).count }

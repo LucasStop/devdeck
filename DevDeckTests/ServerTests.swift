@@ -298,6 +298,14 @@ struct SSHStoreTests {
 }
 
 struct ServerMetricsTests {
+    @Test func readsDecimalGPUValues() {
+        var outputs = [String?](repeating: nil, count: ServerMetrics.commands.count)
+        outputs[5] = "44.40, 0"
+        let metrics = ServerMetrics(outputs: outputs)
+        #expect(metrics?.gpuTemperature == 44)
+        #expect(metrics?.gpuUsage == 0)
+    }
+
     @Test func readsEveryField() {
         let metrics = ServerMetrics(outputs: [
             "2.08 1.10 0.90 1/300 999", "8\n", "MemTotal: 1000 kB\nMemAvailable: 900 kB", "3060.5 1.0",
