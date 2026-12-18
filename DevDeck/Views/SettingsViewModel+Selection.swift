@@ -84,4 +84,32 @@ extension SettingsViewModel {
     var filteredRepositories: [GitHubRepository] {
         Self.filter(repositories, query: repositorySearch, name: \.fullName)
     }
+
+    func selection(for service: AccountService) -> AccountSelection {
+        guard let id = selectedAccount(for: service)?.id else { return AccountSelection() }
+        return selectionDrafts[id] ?? AccountSelection()
+    }
+
+    func updateSelection(for service: AccountService, _ change: (inout AccountSelection) -> Void) {
+        guard let id = selectedAccount(for: service)?.id else { return }
+        var selection = selectionDrafts[id] ?? AccountSelection()
+        change(&selection)
+        selectionDrafts[id] = selection
+    }
+
+    static func toggled(_ selection: Set<String>, _ id: String) -> Set<String> {
+        var updated = selection
+        if updated.contains(id) {
+            updated.remove(id)
+        } else {
+            updated.insert(id)
+        }
+        return updated
+    }
+
+    static func filter<Item>(_ items: [Item], query: String, name: KeyPath<Item, String>) -> [Item] {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty else { return items }
+        return items.filter { $0[keyPath: name].localizedCaseInsensitiveContains(term) }
+    }
 }

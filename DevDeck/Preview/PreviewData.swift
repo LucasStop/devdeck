@@ -129,6 +129,7 @@ enum PreviewData {
                 AccountSelection(projectIds: ["prj_web", "prj_api", "prj_docs"]),
                 for: vercelPersonalAccount.id
             )
+            store.servers = servers
             store.refreshIntervalSeconds = 60
             store.notifyOnFailure = true
         }

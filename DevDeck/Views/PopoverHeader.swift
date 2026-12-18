@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Abas do popover (Vercel, GitHub, Workflows, EAS) com contagem. O contador de Workflows só aparece
+/// Abas do popover (Vercel, GitHub, Workflows, EAS, Servidores) com contagem. O contador de Workflows só aparece
 /// depois da primeira busca (`workflowCount == nil` antes disso). Barra própria, não o segmented
 /// nativo: no macOS ele fica na largura do conteúdo, então aqui cada aba divide a largura igualmente.
 struct PopoverTabPicker: View {
@@ -9,6 +9,7 @@ struct PopoverTabPicker: View {
     let pullRequestCount: Int
     let workflowCount: Int?
     let buildCount: Int
+    let failingServerCount: Int
 
     private struct Item: Identifiable {
         let tab: PopoverTab
@@ -21,7 +22,8 @@ struct PopoverTabPicker: View {
             Item(tab: .vercel, label: "Vercel \(deploymentCount)"),
             Item(tab: .github, label: "GitHub \(pullRequestCount)"),
             Item(tab: .workflows, label: workflowCount.map { "Workflows \($0)" } ?? "Workflows"),
-            Item(tab: .eas, label: "EAS \(buildCount)")
+            Item(tab: .eas, label: "EAS \(buildCount)"),
+            Item(tab: .servers, label: "Servidores \(failingServerCount)")
         ]
     }
 
@@ -87,7 +89,8 @@ private struct TabPickerPreview: View {
             deploymentCount: 3,
             pullRequestCount: 3,
             workflowCount: workflowCount,
-            buildCount: 2
+            buildCount: 2,
+            failingServerCount: 1
         )
             .frame(width: 424).padding(8)
     }
@@ -95,6 +98,7 @@ private struct TabPickerPreview: View {
 
 #Preview("Abas — Vercel") { TabPickerPreview(tab: .vercel, workflowCount: nil) }
 #Preview("Abas — GitHub") { TabPickerPreview(tab: .github, workflowCount: nil) }
+#Preview("Abas — Servidores") { TabPickerPreview(tab: .servers, workflowCount: 3) }
 #Preview("Abas — EAS") { TabPickerPreview(tab: .eas, workflowCount: 3) }
 #Preview("Abas — Workflows com contador") { TabPickerPreview(tab: .workflows, workflowCount: 3) }
 #Preview("Abas — Workflows antes da busca") { TabPickerPreview(tab: .workflows, workflowCount: nil) }

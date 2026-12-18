@@ -18,7 +18,8 @@ struct DevDeckApp: App {
             vercel: vercel,
             github: github,
             settings: settings,
-            notifications: NotificationService()
+            notifications: NotificationService(),
+            history: ServerHistory(fileURL: ServerHistory.defaultFileURL)
         )
         let scheduler = PollingScheduler(interval: settings.refreshInterval) { await store.refresh() }
         _store = State(initialValue: store)

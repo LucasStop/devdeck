@@ -5,6 +5,7 @@ import Observation
 enum LineKey: Hashable, Sendable {
     case deployment(id: String)
     case pullRequest(id: Int)
+    case server(id: UUID)
 }
 
 /// Detalhe da linha expandida (D06). Só a linha aberta faz chamada extra; o refresh do `StatusStore` a recarrega.
@@ -74,7 +75,8 @@ final class ExpandedLineStore {
         case let .pullRequest(id)?:
             guard let pullRequest = pullRequests.first(where: { $0.id == id }) else { return collapse() }
             await loadChecks(pullRequest)
-        case nil:
+        // O detalhe do servidor sai do histórico local: nada a buscar.
+        case .server?, nil:
             return
         }
     }

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Popover da menu bar (D01 v2, D08, D09): abas Vercel, GitHub, Workflows e EAS com contagem, busca da aba ativa,
+/// Popover da menu bar (D01 v2, D08, D09): abas Vercel, GitHub, Workflows, EAS e Servidores com contagem, busca da aba ativa,
 /// lista com a altura do conteúdo (até 360 pt; acima disso rola) e rodapé sempre visível.
 /// Linhas expansíveis (D06) em `PopoverLines.swift`.
 struct MenuBarView: View {
@@ -57,7 +57,8 @@ struct MenuBarView: View {
                     deploymentCount: model.deploymentCount,
                     pullRequestCount: model.pullRequestCount,
                     workflowCount: model.workflowCount,
-                    buildCount: model.buildCount
+                    buildCount: model.buildCount,
+                    failingServerCount: model.failingServerCount
                 )
                 PopoverSearchField(query: $query, prompt: searchPrompt)
                 // Até 8 linhas: lista sem scroll, na altura natural. Acima disso: ScrollView de 360 pt.
@@ -83,6 +84,7 @@ struct MenuBarView: View {
         case .github: "Buscar PR ou repositório"
         case .workflows: "Buscar workflow, repositório ou branch"
         case .eas: "Buscar projeto ou branch"
+        case .servers: "Buscar servidor"
         }
     }
 
@@ -133,6 +135,13 @@ struct MenuBarView: View {
                     nothingMarked: "Nenhum projeto marcado. Escolha em Ajustes.",
                     empty: "Nenhum build recente."
                 ) { BuildLineView(row: $0, model: model) }
+            case .servers:
+                sectionList(
+                    model.serverSection(matching: query),
+                    notConfigured: "Nenhum servidor cadastrado.",
+                    nothingMarked: "Nenhum servidor cadastrado.",
+                    empty: "Nenhum servidor cadastrado."
+                ) { ServerLineView(row: $0, model: model) }
             }
         }
     }
@@ -323,6 +332,16 @@ private extension View {
 
 #Preview("Popover — EAS erro") {
     MenuBarView(store: PreviewData.makeEASStore(PreviewEASClient(failure: APIError.unauthorized)), initialTab: .eas)
+        .previewFrame()
+}
+
+#Preview("Popover — Servidores") {
+    MenuBarView(store: PreviewData.makeServerStore(), initialTab: .servers)
+        .previewFrame()
+}
+
+#Preview("Popover — Servidores sem cadastro") {
+    MenuBarView(store: PreviewData.makeEmptyStore(), initialTab: .servers)
         .previewFrame()
 }
 

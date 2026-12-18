@@ -48,6 +48,8 @@ final class SettingsViewModel {
     var easProjectsMessage: String?
     var isLoadingEASProjects = false
     private(set) var selectedEASAccountID: UUID?
+    var servers: [Server] = []
+    var selectedServerID: UUID?
     private(set) var errorMessage: String?
 
     private let keychain: any KeychainStore
@@ -146,7 +148,8 @@ final class SettingsViewModel {
 
     /// Ordem: token novo no Keychain (falha para aqui, nada mais muda), validação do login, depois contas e seleções.
     func save() async {
-        errorMessage = nil
+        errorMessage = serverError
+        guard errorMessage == nil else { return }
         let typed: [(account: Account, token: String)] = accounts.compactMap { account in
             let token = (tokenDrafts[account.id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return token.isEmpty ? nil : (account, token)
@@ -175,16 +178,9 @@ final class SettingsViewModel {
         }
         tokenDrafts = [:]
 
-        for account in removedAccounts {
-            settings.removeSelection(for: account.id)
-        }
-        for account in accounts {
-            settings.setSelection(selectionDrafts[account.id] ?? AccountSelection(), for: account.id)
-        }
-        settings.accounts = accounts
-        removedAccounts = []
-        refreshTokenStates()
+        commitAccounts()
 
+        settings.servers = servers
         settings.refreshIntervalSeconds = intervalSeconds
         settings.notifyOnFailure = notifyOnFailure
         if launchAtLogin != settings.launchAtLogin {
@@ -204,6 +200,18 @@ final class SettingsViewModel {
 
     // MARK: - Estado interno
 
+    private func commitAccounts() {
+        for account in removedAccounts {
+            settings.removeSelection(for: account.id)
+        }
+        for account in accounts {
+            settings.setSelection(selectionDrafts[account.id] ?? AccountSelection(), for: account.id)
+        }
+        settings.accounts = accounts
+        removedAccounts = []
+        refreshTokenStates()
+    }
+
     private func resetDrafts() {
         accounts = settings.accounts
         removedAccounts = []
@@ -213,6 +221,7 @@ final class SettingsViewModel {
         selectedVercelAccountID = validSelection(selectedVercelAccountID, for: .vercel)
         selectedEASAccountID = validSelection(selectedEASAccountID, for: .eas)
         intervalSeconds = settings.refreshIntervalSeconds
+        servers = settings.servers
         launchAtLogin = settings.launchAtLogin
         notifyOnFailure = settings.notifyOnFailure
         projectSearch = ""
@@ -284,33 +293,5 @@ final class SettingsViewModel {
         let ofService = accounts(for: service)
         if let current, ofService.contains(where: { $0.id == current }) { return current }
         return ofService.first?.id
-    }
-
-    func selection(for service: AccountService) -> AccountSelection {
-        guard let id = selectedAccount(for: service)?.id else { return AccountSelection() }
-        return selectionDrafts[id] ?? AccountSelection()
-    }
-
-    func updateSelection(for service: AccountService, _ change: (inout AccountSelection) -> Void) {
-        guard let id = selectedAccount(for: service)?.id else { return }
-        var selection = selectionDrafts[id] ?? AccountSelection()
-        change(&selection)
-        selectionDrafts[id] = selection
-    }
-
-    static func toggled(_ selection: Set<String>, _ id: String) -> Set<String> {
-        var updated = selection
-        if updated.contains(id) {
-            updated.remove(id)
-        } else {
-            updated.insert(id)
-        }
-        return updated
-    }
-
-    static func filter<Item>(_ items: [Item], query: String, name: KeyPath<Item, String>) -> [Item] {
-        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty else { return items }
-        return items.filter { $0[keyPath: name].localizedCaseInsensitiveContains(term) }
     }
 }
