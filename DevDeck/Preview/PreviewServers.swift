@@ -7,6 +7,12 @@ struct PreviewHealthChecker: HTTPHealthChecking {
     }
 }
 
+struct PreviewSFTPChecker: SFTPHealthChecking {
+    func check(_ settings: SFTPSettings, secret: String, knownHostKey: String?) async -> SFTPHealth {
+        .authRefused
+    }
+}
+
 extension PreviewData {
     static let servers = [
         Server(id: UUID(), name: "Site", httpURL: "https://exemplo.com.br"),
@@ -25,7 +31,8 @@ extension PreviewData {
             vercel: PreviewVercelClient.empty(),
             github: PreviewGitHubClient.empty(),
             settings: makeSettingsStore { $0.servers = servers },
-            healthChecker: PreviewHealthChecker()
+            healthChecker: PreviewHealthChecker(),
+            sftpChecker: PreviewSFTPChecker()
         )
         Task { await store.refresh() }
         return store

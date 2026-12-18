@@ -33,10 +33,75 @@ extension SettingsViewModel {
         change(&servers[index])
     }
 
-    /// Mensagem do primeiro servidor com URL que não serve para a checagem. nil = todos válidos.
-    var serverError: String? {
-        servers.first { $0.checkURL == nil }.map {
-            "URL inválida em \($0.name): use http:// ou https://, sem usuário nem senha."
+    var selectedServerChecksHTTP: Bool {
+        get { selectedServer?.usesHTTP ?? false }
+        set { updateServer { $0.checksHTTP = newValue } }
+    }
+
+    var selectedServerChecksSFTP: Bool {
+        get { selectedServer?.sftp != nil }
+        set { updateServer { $0.sftp = newValue ? ($0.sftp ?? .empty) : nil } }
+    }
+
+    var selectedSFTPHost: String {
+        get { selectedServer?.sftp?.host ?? "" }
+        set { updateServer { $0.sftp?.host = newValue.trimmingCharacters(in: .whitespaces) } }
+    }
+
+    var selectedSFTPPort: String {
+        get { selectedServer?.sftp.map { $0.port == 0 ? "" : String($0.port) } ?? "" }
+        set { updateServer { $0.sftp?.port = Int(newValue) ?? 0 } }
+    }
+
+    var selectedSFTPUser: String {
+        get { selectedServer?.sftp?.user ?? "" }
+        set { updateServer { $0.sftp?.user = newValue.trimmingCharacters(in: .whitespaces) } }
+    }
+
+    var selectedServerSecret: String {
+        get { selectedServer.flatMap { serverSecretDrafts[$0.id] } ?? "" }
+        set {
+            guard let id = selectedServer?.id else { return }
+            serverSecretDrafts[id] = newValue
         }
+    }
+
+    var selectedServerHasSecret: Bool {
+        guard let id = selectedServer?.id else { return false }
+        return (try? keychain.read(for: .sftp(id))) != nil
+    }
+
+    /// Mensagem do primeiro servidor que não dá para checar. nil = todos válidos.
+    var serverError: String? {
+        for server in servers {
+            if !server.usesHTTP, server.sftp == nil {
+                return "Marque ao menos uma verificação em \(server.name)."
+            }
+            if server.usesHTTP, server.checkURL == nil {
+                return "URL inválida em \(server.name): use http:// ou https://, sem usuário nem senha."
+            }
+            if server.sftp?.isComplete == false {
+                return "Preencha host, porta e usuário do SFTP em \(server.name)."
+            }
+        }
+        return nil
+    }
+
+    /// Grava as senhas digitadas e apaga as dos servidores removidos.
+    func saveServerSecrets() throws {
+        for (id, secret) in serverSecretDrafts where !secret.isEmpty && servers.contains(where: { $0.id == id }) {
+            try keychain.save(secret, for: .sftp(id))
+        }
+        for removed in settings.servers where !servers.contains(where: { $0.id == removed.id }) {
+            try keychain.delete(for: .sftp(removed.id))
+        }
+    }
+
+    func commitServers() {
+        for removed in settings.servers where !servers.contains(where: { $0.id == removed.id }) {
+            settings.removeHostKeys(for: removed.id)
+        }
+        settings.servers = servers
+        serverSecretDrafts = [:]
     }
 }

@@ -108,3 +108,98 @@ struct ServerStoreTests {
         #expect(ServerStats(samples: []) == nil)
     }
 }
+
+private final class FakeSFTPChecker: SFTPHealthChecking, @unchecked Sendable {
+    var health: SFTPHealth
+    private(set) var knownHostKeys: [String?] = []
+
+    init(_ health: SFTPHealth) {
+        self.health = health
+    }
+
+    func check(_ settings: SFTPSettings, secret: String, knownHostKey: String?) async -> SFTPHealth {
+        knownHostKeys.append(knownHostKey)
+        return health
+    }
+}
+
+private let sftpServer = Server(
+    id: UUID(),
+    name: "Arquivos",
+    httpURL: "",
+    checksHTTP: false,
+    sftp: SFTPSettings(host: "exemplo.com.br", port: 22, user: "leitor")
+)
+
+@MainActor
+struct SFTPStoreTests {
+    private func makeStore(_ sftp: FakeSFTPChecker) -> StatusStore {
+        let settings = makeSettings(accounts: [])
+        settings.servers = [sftpServer]
+        return StatusStore(
+            keychain: FakeKeychainStore([.sftp(sftpServer.id): "senha-de-teste"]),
+            vercel: FakeVercelClient(),
+            github: FakeGitHubClient(),
+            settings: settings,
+            sftpChecker: sftp
+        )
+    }
+
+    @Test func pinsHostKeyOnFirstSuccess() async {
+        let sftp = FakeSFTPChecker(.connected(hostKey: "ssh-ed25519 AAAA"))
+        let store = makeStore(sftp)
+        await store.refresh()
+        await store.refresh()
+
+        #expect(sftp.knownHostKeys == [nil, "ssh-ed25519 AAAA"])
+        #expect(store.status == .ok)
+        #expect(store.history.samples(for: sftpServer.id).isEmpty)
+    }
+
+    @Test func refusedAuthSuspendsForFifteenMinutes() async {
+        let sftp = FakeSFTPChecker(.authRefused)
+        let store = makeStore(sftp)
+        let start = Date()
+        _ = await store.checkServers(now: start)
+        let during = await store.checkServers(now: start.addingTimeInterval(899))
+        _ = await store.checkServers(now: start.addingTimeInterval(901))
+
+        #expect(sftp.knownHostKeys.count == 2)
+        #expect(during.first?.sftp == .authRefused)
+    }
+
+    @Test func changedHostKeyTurnsIconRed() async {
+        let store = makeStore(FakeSFTPChecker(.hostKeyChanged))
+        await store.refresh()
+
+        #expect(store.status == .failed)
+        #expect(store.servers.first.map(ServerPresentation.detail) == "SFTP: chave do servidor mudou")
+    }
+
+    @Test func quickRefreshReusesRecentResult() async {
+        let sftp = FakeSFTPChecker(.connected(hostKey: "k"))
+        let store = makeStore(sftp)
+        _ = await store.checkServers()
+        _ = await store.checkServers(reusingWithin: 60)
+
+        #expect(sftp.knownHostKeys.count == 1)
+    }
+
+    @Test func rebuildsPrivateKeyLineBreaks() {
+        let body = String(repeating: "A", count: 150)
+        let pasted = "-----BEGIN OPENSSH PRIVATE KEY----- \(body) -----END OPENSSH PRIVATE KEY-----"
+        let lines = SSHSecret.normalizedKey(pasted).split(separator: "\n")
+
+        #expect(SSHSecret.isPrivateKey(pasted))
+        #expect(lines.map(\.count) == [35, 70, 70, 10, 33])
+    }
+
+    @Test func slowConnectionTimesOut() async {
+        let health = await SFTPHealthChecker.race(timeout: .milliseconds(20)) {
+            try? await Task.sleep(for: .seconds(2))
+            return .authRefused
+        }
+
+        #expect(health == .failed(reason: "tempo esgotado"))
+    }
+}

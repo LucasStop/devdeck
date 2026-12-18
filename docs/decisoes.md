@@ -16,3 +16,9 @@
   - Validado localmente no Mac contra `/opt/homebrew/bin/agy` (`v1.5.21`) usando `AgyRunner` (`DevDeck/CLI/AgyRunner.swift`): `agy -p "responda apenas OK" --model gemini-4-hydrogen-low` retornou `exitCode == 0`, `stdout == "OK\n"` e `stderr == ""` via `Pipe` padrão de `stdout`/`stderr` sem necessidade de pseudo-terminal.
   - Comportamento de `stdin` e `-p` no `agy` v1.5.21: `-p` exige o texto do prompt como argumento da flag (`-p ""` falha com `empty prompt` e `--input-format text` não lê texto livre do `stdin`). O `AgyRunner` envia `["-p", prompt]` (mais `--model` quando informado) e também escreve o prompt no `Pipe` de `stdin` com `F_SETNOSIGPIPE` e fechamento imediato (EOF), evitando travamento e mantendo compatibilidade com fakes/consumidores de `stdin`.
   - Comportamento sem sessão (validado com `HOME` temporário): o `agy` imprime `Authentication required. Please visit the URL to log in:` e fica aguardando callback OAuth (`Waiting for authentication (timeout 60s)...`) em vez de sair imediatamente. O `AgyRunner` trata tanto exit não-zero quanto timeout cuja saída contenha marcadores de autenticação, devolvendo `AgyRunnerError.notAuthenticated`.
+
+## 2026-12-18: SFTP com Citadel 0.11.1
+- Citadel (MIT) em `0.11.1`: a `0.12.x` depende de um fork de `swift-nio-ssh` de terceiro. A `0.11.1` usa o fork do próprio autor da Citadel.
+- `swift-nio` mínimo 2.100.0 e `swift-crypto` 3.15.1 no `project.yml`, acima das versões com aviso de segurança.
+- Só chave ed25519 sem passphrase ou senha: a `0.11.1` não abre a chave cifrada padrão do `ssh-keygen`.
+- Sem entrada padrão no `exec` (exige macOS 15): os comandos do SSH vão um a um.
