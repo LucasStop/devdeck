@@ -55,7 +55,11 @@ extension SettingsView {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private func serverField( _ label: String, text: String, set: @escaping @MainActor @Sendable (String) -> Void ) -> some View {
+    private func serverField(
+        _ label: String,
+        text: String,
+        set: @escaping @MainActor @Sendable (String) -> Void
+    ) -> some View {
         LabeledContent(label) {
             TextField("", text: Binding(get: { text }, set: set))
                 .textFieldStyle(.roundedBorder)
