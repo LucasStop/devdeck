@@ -161,7 +161,7 @@ Nenhuma tela é desenvolvida sem protótipo aprovado. O inventário e o status d
 
 ## Ícones das abas
 
-Vercel (círculo), GitHub, GitHub Actions e Expo: imagesets template em `Assets.xcassets`, desenhos do Simple Icons (CC0). Servidores usa SF Symbol. 11 pt no popover.
+Vercel (círculo), GitHub, GitHub Actions e Expo: imagesets template em `Assets.xcassets`, desenhos do Simple Icons (CC0). Servidores usa SF Symbol. 11 pt no popover. Nos Ajustes, as variantes `Tab*` têm margem no `viewBox`, porque a barra estica a imagem.
 
 ## Componentes da aba Servidores
 

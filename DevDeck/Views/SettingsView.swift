@@ -31,13 +31,13 @@ struct SettingsView: View {
                     .tabItem { Label("Geral", systemImage: "gearshape") }
                     .tag(SettingsTab.general)
                 githubTab
-                    .tabItem { Label("GitHub", image: "IconGitHub") }
+                    .tabItem { Label("GitHub", image: "TabGitHub") }
                     .tag(SettingsTab.github)
                 vercelTab
-                    .tabItem { Label("Vercel", image: "IconVercel") }
+                    .tabItem { Label("Vercel", image: "TabVercel") }
                     .tag(SettingsTab.vercel)
                 easTab
-                    .tabItem { Label("EAS", image: "IconExpo") }
+                    .tabItem { Label("EAS", image: "TabExpo") }
                     .tag(SettingsTab.eas)
                 serversTab
                     .tabItem { Label("Servidores", systemImage: "rectangle.grid.1x2.fill") }
