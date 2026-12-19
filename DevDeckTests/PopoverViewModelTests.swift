@@ -119,7 +119,7 @@ struct PopoverViewModelTests {
             Issue.record("Esperava linhas de PR")
             return
         }
-        #expect(rows.map(\.detail) == ["acme/ong-painel #14 · revisão pedida", "acme/rastreador #21 · seu"])
+        #expect(rows.map(\.detail) == ["acme/ong-painel #14 · revisão pedida a você", "acme/rastreador #21 · você"])
 
         model.open(first.url)
 
@@ -141,7 +141,7 @@ struct PopoverViewModelTests {
 
         #expect(Self.deploymentIDs(model.deploymentSection(matching: "")) == ["d1"])
         #expect(model.pullRequestSection(matching: "") == .failed(
-            message: "Não deu para buscar os PRs (401). O token do GitHub expirou ou foi revogado."
+            message: "O GitHub recusou o token da conta Pessoal."
         ))
     }
 
@@ -291,5 +291,24 @@ struct PopoverViewModelTests {
         let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
 
         #expect(model.pullRequestSection(matching: "") == .empty)
+    }
+}
+
+// Extensão no mesmo arquivo: usa os helpers privados sem estourar o corpo da suíte.
+extension PopoverViewModelTests {
+    @Test("Só alertas: falha antes de andamento, pronto some, contador só do que pede atenção")
+    func onlyAlerts() async throws {
+        let deploys = [try makeDeployment(id: "d1", state: .ready, createdAt: 100)]
+        let store = Self.makeStore(
+            tokens: Self.bothTokens,
+            vercel: FakeVercelClient(projects: [project], deploymentsByProject: [project.id: deploys]),
+            github: FakeGitHubClient()
+        )
+        await store.refresh()
+
+        let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now, onlyAlerts: true)
+
+        #expect(model.deploymentSection(matching: "") == .empty)
+        #expect(model.badge(for: .vercel) == nil)
     }
 }

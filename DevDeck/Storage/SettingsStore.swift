@@ -18,6 +18,7 @@ final class SettingsStore {
         static let accountSelections = "accountSelections"
         static let servers = "servers"
         static let hostKeys = "sshHostKeys"
+        static let pinnedServers = "pinnedServers"
         static let refreshIntervalSeconds = "refreshIntervalSeconds"
         static let notifyOnFailure = "notifyOnFailure"
         static let launchAtLogin = "launchAtLogin"
@@ -127,6 +128,12 @@ final class SettingsStore {
 
     private static func hostKeyID(_ serverId: UUID, _ target: SSHEndpoint) -> String {
         "\(serverId.uuidString)|\(target.host):\(target.port)"
+    }
+
+    /// Servidores que ficam sempre abertos no popover.
+    var pinnedServers: Set<UUID> {
+        get { loadJSON(Set<UUID>.self, key: Key.pinnedServers) ?? [] }
+        set { saveJSON(newValue, key: Key.pinnedServers) }
     }
 
     var refreshIntervalSeconds: Int {

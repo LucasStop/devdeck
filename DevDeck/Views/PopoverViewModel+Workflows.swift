@@ -9,6 +9,7 @@ struct WorkflowRow: Identifiable, Equatable, Sendable {
     let symbolName: String
     let timeLabel: String
     let url: URL
+    var state = RowState.running
 }
 
 /// Tempo da execução: rodando mostra há quanto tempo; na fila/esperando mostra "na fila".
@@ -42,17 +43,17 @@ extension PopoverViewModel {
                 service: .github,
                 resource: "as execuções de workflow",
                 tokenOwner: "do GitHub"
-            ).joined(separator: "\n"))
+            ).map(\.text).joined(separator: "\n"))
         }
         return Self.section(
-            workflowRows(store.workflowRuns),
+            alerts(workflowRows(store.workflowRuns), \.state).sorted { $0.state < $1.state },
             query: query,
             fields: { [$0.title, $0.repository, $0.branch] }
         )
     }
 
     /// Avisos por conta e por repositório que falharam, quando outros trouxeram dados.
-    func workflowWarnings() -> [String] {
+    func workflowWarnings() -> [PopoverNotice] {
         guard !store.workflowAccounts.isEmpty, !store.workflowAccounts.allSatisfy({ $0.outcome.isFailed }) else {
             return []
         }
@@ -76,7 +77,8 @@ extension PopoverViewModel {
                 detail: [name, run.branch, run.event, account].compactMap(\.self).joined(separator: " · "),
                 symbolName: WorkflowPresentation.symbolName(for: run.status),
                 timeLabel: WorkflowPresentation.timeLabel(for: run, now: now),
-                url: run.url
+                url: run.url,
+                state: run.status == .inProgress ? .running : .queued
             )
         }
     }

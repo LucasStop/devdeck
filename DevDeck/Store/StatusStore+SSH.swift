@@ -47,10 +47,17 @@ extension StatusStore {
         return health
     }
 
-    /// Métricas só do servidor com a linha aberta. Falha vira "métricas indisponíveis", sem mexer no ícone.
-    func loadMetrics(now: Date = Date()) async {
-        guard case let .server(id)? = expansion.expanded,
-              let server = settings.servers.first(where: { $0.id == id }),
+    /// Métricas só de servidor aberto (linha expandida ou fixado). Falha vira "métricas indisponíveis",
+    /// sem mexer no ícone.
+    func loadMetrics(now: Date = Date(), includePinned: Bool = false) async {
+        var ids = includePinned ? pinnedServers : []
+        if case let .server(id)? = expansion.expanded { ids.insert(id) }
+        // ponytail: um SSH por vez; paralelizar se os fixados deixarem a atualização lenta.
+        for id in ids { await loadMetrics(of: id, now: now) }
+    }
+
+    private func loadMetrics(of id: UUID, now: Date) async {
+        guard let server = settings.servers.first(where: { $0.id == id }),
               let ssh = server.ssh, ssh.readsMetrics else { return }
         guard let secret = try? keychain.read(for: .ssh(id)) else {
             serverMetrics[id] = .unavailable

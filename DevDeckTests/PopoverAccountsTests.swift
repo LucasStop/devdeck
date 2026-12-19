@@ -74,7 +74,7 @@ struct PopoverAccountsTests {
             deploymentsByProject: [project.id: [try makeDeployment(id: "d1", state: .ready, createdAt: 100)]]
         ))
 
-        let warnings = model.accountWarnings(for: .vercel)
+        let warnings = model.accountWarnings(for: .vercel).map(\.text)
 
         #expect(warnings.count == 1)
         #expect(warnings.first?.hasPrefix("Trabalho: ") == true)
@@ -111,7 +111,7 @@ struct PopoverAccountsTests {
         await store.refresh()
         let model = PopoverViewModel(store: store, opener: FakeURLOpener(), now: Self.now)
 
-        let warnings = model.accountWarnings(for: .github)
+        let warnings = model.accountWarnings(for: .github).map(\.text)
 
         #expect(warnings.count == 1)
         #expect(warnings[0].hasPrefix("blocked-org: não deu para buscar (403)."))

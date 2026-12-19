@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Aba selecionada na janela de Ajustes.
-enum SettingsTab: Hashable {
+enum SettingsTab: String, Hashable {
     case general
     case github
     case vercel
@@ -18,6 +18,9 @@ struct SettingsView: View {
     /// Conta que o usuário pediu para remover. Só sai do rascunho após a confirmação; o `Salvar` grava.
     @State var pendingRemoval: Account?
     @State private var selectedTab: SettingsTab
+    /// Aba pedida pelo popover ("Corrigir conta"). Consumida assim que a janela a mostra.
+    @AppStorage(SettingsView.requestedTabKey) private var requestedTab = ""
+    static let requestedTabKey = "settingsTabRequest"
 
     init(model: SettingsViewModel, initialTab: SettingsTab = .general) {
         self.model = model
@@ -40,7 +43,7 @@ struct SettingsView: View {
                     .tabItem { Label("EAS", image: "TabExpo") }
                     .tag(SettingsTab.eas)
                 serversTab
-                    .tabItem { Label("Servidores", systemImage: "rectangle.grid.1x2.fill") }
+                    .tabItem { Label("Servidores", systemImage: "server.rack") }
                     .tag(SettingsTab.servers)
             }
 
@@ -63,6 +66,11 @@ struct SettingsView: View {
         .padding(20)
         .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 720)
         .task { await model.reload() }
+        .onChange(of: requestedTab, initial: true) {
+            guard let tab = SettingsTab(rawValue: requestedTab) else { return }
+            selectedTab = tab
+            requestedTab = ""
+        }
         .confirmationDialog(
             "Remover conta?",
             isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),

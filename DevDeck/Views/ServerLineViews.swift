@@ -7,61 +7,74 @@ struct ServerLineView: View {
     let model: PopoverViewModel
 
     var body: some View {
-        let expanded = model.isExpanded(.server(id: row.id))
+        let expanded = row.isPinned || model.isExpanded(.server(id: row.id))
         VStack(alignment: .leading, spacing: 0) {
-            Button {
-                Task { await model.toggleExpanded(.server(id: row.id)) }
-            } label: {
-                HStack(spacing: 10) {
-                    IconBadge(symbol: row.isUp ? "checkmark" : "xmark", tint: row.isUp ? .green : .red)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(row.title)
-                            .font(.body.weight(.semibold))
-                            .lineLimit(1)
-                        Text(row.detail)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 8)
-                    if row.showsChart {
-                        ResponseChart(samples: row.samples, tint: row.isUp ? .green : .red, showsAxes: false)
-                            .frame(width: 64, height: 18)
-                    }
-                    Text(row.timeLabel)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Button {
+                    Task { await model.toggleExpanded(.server(id: row.id)) }
+                } label: {
+                    LineBody(state: row.isUp ? .ok : .failed, title: row.title, detail: row.detail)
+                        .contentShape(Rectangle())
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(row.title), \(row.detail)")
+                .accessibilityValue(expanded ? "expandido" : "recolhido")
+
+                // Irmão do botão da linha: botão dentro de botão não recebe clique no macOS.
+                Button {
+                    Task { await model.togglePin(row.id) }
+                } label: {
+                    Image(systemName: "pin.fill")
+                        .foregroundStyle(row.isPinned ? Color.accentColor : Color.secondary.opacity(0.5))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(row.isPinned ? "Soltar" : "Manter aberto")
+                .accessibilityLabel("Manter \(row.title) aberto")
+                .accessibilityAddTraits(row.isPinned ? .isSelected : [])
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(row.title), \(row.detail)")
-            .accessibilityValue(expanded ? "expandido" : "recolhido")
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
 
             if expanded {
-                if !row.servicesLine.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.servicesTitle).font(.caption.weight(.medium))
-                        Text(row.servicesLine).font(.caption).foregroundStyle(.secondary)
-                    }
-                    .padding(.leading, 44)
-                    .padding(.trailing, 10)
-                    .padding(.bottom, 6)
-                }
-                if row.showsChart {
-                    ServerDetailView(samples: row.samples)
-                }
-                if let metrics = row.metrics {
-                    ServerMetricsView(state: metrics, uptimePrefix: row.uptimePrefix, now: model.now)
-                }
+                details
             }
         }
         .background {
-            if expanded {
+            if expanded, !row.isPinned {
                 RoundedRectangle(cornerRadius: 6).fill(.quaternary)
             }
+        }
+    }
+
+    @ViewBuilder private var details: some View {
+        // Nomes só quando algum parou: com tudo ativo o subtítulo já diz "2 de 2".
+        if row.hasStoppedService {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.servicesTitle).font(.caption.weight(.medium))
+                Text(row.servicesLine).font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.leading, 44)
+            .padding(.trailing, 10)
+            .padding(.bottom, 6)
+        }
+        if row.showsChart {
+            ServerDetailView(samples: row.samples)
+        }
+        if let metrics = row.metrics {
+            ServerMetricsView(state: metrics, uptimePrefix: row.uptimePrefix, now: model.now)
+        }
+        if let command = row.sshCommand {
+            HStack(spacing: 8) {
+                Button("Copiar comando SSH") { model.copy(command) }
+                if let logs = row.logsCommand {
+                    Button("Abrir logs") { model.runInTerminal(logs) }
+                        .help("Abre o Terminal com o journalctl do serviço vigiado")
+                }
+            }
+            .padding(.leading, 44)
+            .padding(.bottom, 8)
         }
     }
 }
@@ -119,6 +132,7 @@ struct ResponseChart: View {
 
 private struct ServerLinePreview: View {
     let isUp: Bool
+    var isPinned = false
 
     var body: some View {
         ServerLineView(
@@ -127,7 +141,11 @@ private struct ServerLinePreview: View {
                 title: "Meu servidor — " + (isUp ? "no ar" : "falhou"),
                 detail: isUp ? "HTTP 200, 180 ms" : "HTTP: tempo esgotado",
                 isUp: isUp,
-                samples: PreviewData.serverSamples
+                samples: PreviewData.serverSamples,
+                metrics: isPinned ? PreviewData.metrics.map { .loaded($0, readAt: .now) } : nil,
+                uptimePrefix: "Ligado há",
+                isPinned: isPinned,
+                sshCommand: isPinned ? "ssh devdeck@servidor.exemplo" : nil
             ),
             model: PopoverViewModel(store: PreviewData.makeEmptyStore(), opener: SystemURLOpener(), now: .now)
         )
@@ -137,4 +155,5 @@ private struct ServerLinePreview: View {
 
 #Preview("Linha de servidor — no ar") { ServerLinePreview(isUp: true) }
 #Preview("Linha de servidor — falhou") { ServerLinePreview(isUp: false) }
+#Preview("Linha de servidor — fixado") { ServerLinePreview(isUp: true, isPinned: true) }
 #endif

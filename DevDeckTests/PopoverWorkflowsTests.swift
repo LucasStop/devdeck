@@ -113,7 +113,7 @@ struct PopoverWorkflowsTests {
             repositories: ["acme/ok", "acme/bloqueado"]
         )
 
-        let warnings = model.accountWarnings(for: .workflows)
+        let warnings = model.accountWarnings(for: .workflows).map(\.text)
 
         #expect(warnings.count == 1)
         #expect(warnings[0].hasPrefix("acme/bloqueado: não deu para buscar (429)."))

@@ -12,6 +12,12 @@ protocol GitHubClientProtocol: Sendable {
     func fetchLogin(token: String) async throws -> String
     /// Execuções de workflow em andamento de `owner/repo`. `etag` da resposta anterior: 304 vira `.notModified`.
     func fetchWorkflowRuns(repository: String, token: String, etag: String?) async throws -> WorkflowRunsResult
+    /// Estado do CI do último commit de cada PR, por `nodeId`. PR sem checks fica de fora.
+    func fetchCIStates(nodeIds: [String], token: String) async throws -> [String: CIStatus]
+}
+
+extension GitHubClientProtocol {
+    func fetchCIStates(nodeIds: [String], token: String) async throws -> [String: CIStatus] { [:] }
 }
 
 struct GitHubClient: GitHubClientProtocol, Sendable {
@@ -19,8 +25,8 @@ struct GitHubClient: GitHubClientProtocol, Sendable {
     static let repositoryPageSize = 100
     static let maxRepositoryPages = 5
 
-    private let apiClient: APIClient
-    private let baseURLString: String
+    let apiClient: APIClient
+    let baseURLString: String
 
     init(
         apiClient: APIClient = APIClient(),
@@ -211,7 +217,7 @@ struct GitHubClient: GitHubClientProtocol, Sendable {
         }
     }
 
-    private func makeRequest(path: String, queryItems: [URLQueryItem], token: String) throws -> URLRequest {
+    func makeRequest(path: String, queryItems: [URLQueryItem], token: String) throws -> URLRequest {
         guard var components = URLComponents(string: baseURLString) else {
             throw APIError.invalidURL
         }
@@ -247,7 +253,8 @@ struct GitHubClient: GitHubClientProtocol, Sendable {
             author: item.user.login,
             role: role,
             updatedAt: item.updatedAt,
-            url: htmlURL
+            url: htmlURL,
+            nodeId: item.nodeId
         )
     }
 
@@ -271,6 +278,7 @@ private struct SearchIssuesResponse: Decodable, Sendable {
 
 private struct SearchIssueItemDTO: Decodable, Sendable {
     let id: Int
+    let nodeId: String?
     let number: Int
     let title: String
     let htmlUrl: String
@@ -280,6 +288,7 @@ private struct SearchIssueItemDTO: Decodable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case id
+        case nodeId = "node_id"
         case number
         case title
         case htmlUrl = "html_url"

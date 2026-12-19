@@ -68,3 +68,5 @@ Divergências do protótipo na implementação: (1) campo "Rótulo" acrescentado
 - 2026-12-18: D10 e D12 completas com SSH (serviços, métricas, prefixo de comando).
 - 2026-12-18: "Aplicar" passa a valer para todas as abas dos Ajustes (D04, D07, D11), a pedido do Lucas.
 - 2026-12-18: Figma reorganizado: telas atuais em Popover, Ajustes e Notificação, versões antigas no Histórico, linhas e estados na página Componentes; node-ids inalterados. "Aplicar" desenhado nas telas D04, D07 e D11.
+
+- 2026-12-18 (#103): D13, popover v3 (Figma, seção `76:385`: `76:386` GitHub, `76:525` Só alertas e token recusado, `76:647` servidor, `76:791` tudo certo, `77:284` fixados), aprovada e implementada. Substitui o popover de D09, D10 e D11. Divergências: gráfico curto saiu da linha (o de 24 h segue na expandida); nomes dos serviços só aparecem quando algum parou; botão de erro total virou "Corrigir conta".

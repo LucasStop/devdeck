@@ -11,14 +11,12 @@ extension MenuBarStatus {
         }
     }
 
-    /// A label do MenuBarExtra é desenhada como template e perde a cor; verde e vermelho
-    /// precisam de imagem não-template. Cinza fica template e acompanha a menu bar.
+    /// Só a falha tem cor (imagem não-template). O resto é template e acompanha a menu bar.
     var menuBarImage: NSImage {
         let base = NSImage(systemSymbolName: symbolName, accessibilityDescription: accessibilityLabel) ?? NSImage()
         let color: NSColor? = switch self {
-        case .ok: .systemGreen
         case .failed: .systemRed
-        case .noData: nil
+        case .ok, .noData: nil
         }
         guard let color,
               let image = base.withSymbolConfiguration(.init(paletteColors: [color])) else {
