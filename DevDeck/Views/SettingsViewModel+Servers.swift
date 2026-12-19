@@ -28,6 +28,13 @@ extension SettingsViewModel {
         selectedServerID = servers.first?.id
     }
 
+    /// A ordem do cadastro é a ordem do popover (quem está fora do ar continua subindo para o topo).
+    func moveSelectedServer(by offset: Int) {
+        guard let id = selectedServer?.id, let index = servers.firstIndex(where: { $0.id == id }),
+              servers.indices.contains(index + offset) else { return }
+        servers.swapAt(index, index + offset)
+    }
+
     func updateServer(_ change: (inout Server) -> Void) {
         guard let id = selectedServer?.id, let index = servers.firstIndex(where: { $0.id == id }) else { return }
         change(&servers[index])

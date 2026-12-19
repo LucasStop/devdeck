@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Popover da menu bar (D01 v2, D08, D09): abas Vercel, GitHub, Workflows, EAS e Servidores com contagem, busca da aba ativa,
-/// lista com a altura do conteúdo (até 360 pt; acima disso rola) e rodapé sempre visível.
+/// lista com a altura do conteúdo (até o que cabe na tela; acima disso rola) e rodapé sempre visível.
 /// Linhas expansíveis (D06) em `PopoverLines.swift`.
 struct MenuBarView: View {
     let store: StatusStore
@@ -68,12 +68,12 @@ struct MenuBarView: View {
                         ) { tab = .workflows }
                     }
                 }
-                // Até 8 linhas: lista sem scroll, na altura natural. Acima disso: ScrollView de 360 pt.
+                // Cabe na tela: lista sem scroll, na altura natural. Senão: ScrollView na altura máxima da tela.
                 // Sem medir altura: PreferenceKey não atravessa o ScrollView no macOS e ViewThatFits
                 // escolhia o ScrollView com a altura pequena proposta pelo MenuBarExtra (lista sumia).
-                if model.listUnits(for: tab, query: query) > 8 {
+                if model.listUnits(for: tab, query: query) > Int(maxListHeight / 45) {
                     ScrollView { list(model) }
-                        .frame(height: tab == .servers && !store.pinnedServers.isEmpty ? 520 : 360)
+                        .frame(height: maxListHeight)
                 } else {
                     list(model)
                 }
@@ -81,6 +81,12 @@ struct MenuBarView: View {
                 footer(model)
             }
         }
+    }
+
+    /// Tela menos barra de menu, Dock, cabeçalho e rodapé do popover.
+    /// ponytail: estimativa (linha ≈ 45 pt, resto ≈ 200 pt); medir só se a lista vazar da tela.
+    private var maxListHeight: CGFloat {
+        max(360, (NSScreen.main?.visibleFrame.height ?? 560) - 200)
     }
 
     // MARK: - Cabeçalho

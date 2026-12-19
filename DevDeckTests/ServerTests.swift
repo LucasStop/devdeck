@@ -354,6 +354,17 @@ struct ConnectionTestTests {
         model.selectedSSHUser = "u"
     }
 
+    @Test func movesTheSelectedServerAndStopsAtTheEnds() {
+        let model = makeModel(FakeSSHRunner(.success([])))
+        model.addServer()
+        model.addServer()
+        let ids = model.servers.map(\.id)
+        model.moveSelectedServer(by: -1)
+        #expect(model.servers.map(\.id) == ids.reversed())
+        model.moveSelectedServer(by: -1)
+        #expect(model.servers.map(\.id) == ids.reversed())
+    }
+
     @Test func testsTheDraftWithoutSaving() async {
         let model = makeModel(FakeSSHRunner(.success([runnerUnit])))
         fillSSH(model)

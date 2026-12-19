@@ -95,6 +95,7 @@ final class SettingsViewModel {
     func reload() async {
         resetDrafts()
         await resolveMissingLogins()
+        await resolveMissingPhotos()
         refreshTokenStates()
         await loadLists(for: .vercel)
         await loadLists(for: .github)
@@ -193,6 +194,7 @@ final class SettingsViewModel {
         tokenDrafts = [:]
 
         commitAccounts()
+        await resolveMissingPhotos()
 
         commitServers()
         settings.refreshIntervalSeconds = intervalSeconds
@@ -307,5 +309,18 @@ final class SettingsViewModel {
         let ofService = accounts(for: service)
         if let current, ofService.contains(where: { $0.id == current }) { return current }
         return ofService.first?.id
+    }
+}
+
+// Fora do corpo da classe (limite de tamanho), no mesmo arquivo por causa do `private(set)`.
+extension SettingsViewModel {
+    func setPhoto(_ photo: String, for id: UUID) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        accounts[index].photoURL = photo
+        settings.accounts = settings.accounts.map { saved in
+            var saved = saved
+            if saved.id == id { saved.photoURL = photo }
+            return saved
+        }
     }
 }

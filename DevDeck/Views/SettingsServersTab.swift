@@ -11,6 +11,10 @@ extension SettingsView {
                 HStack {
                     Button("＋ Adicionar servidor") { model.addServer() }
                     Spacer()
+                    Button("↑ Subir") { model.moveSelectedServer(by: -1) }
+                        .disabled(model.servers.first?.id == model.selectedServer?.id)
+                    Button("↓ Descer") { model.moveSelectedServer(by: 1) }
+                        .disabled(model.servers.last?.id == model.selectedServer?.id)
                     Button("− Remover") { model.removeSelectedServer() }
                         .disabled(model.selectedServer == nil)
                 }

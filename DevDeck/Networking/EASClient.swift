@@ -4,6 +4,11 @@ protocol EASClientProtocol: Sendable {
     func fetchLogin(token: String) async throws -> String
     func fetchProjects(token: String) async throws -> [EASProject]
     func fetchBuilds(project: EASProject, token: String, limit: Int) async throws -> [EASBuild]
+    func fetchPhotoURL(token: String) async -> String?
+}
+
+extension EASClientProtocol {
+    func fetchPhotoURL(token: String) async -> String? { nil }
 }
 
 /// API GraphQL da Expo, só leitura. O token vai no cabeçalho, nunca na URL nem em log.
@@ -23,6 +28,14 @@ struct EASClient: EASClientProtocol {
         )
         guard let username = data.meActor?.username else { throw APIError.unauthorized }
         return username
+    }
+
+    func fetchPhotoURL(token: String) async -> String? {
+        let data: ActorData? = try? await query(
+            "query { meActor { ... on UserActor { profilePhoto } } }",
+            token: token
+        )
+        return data?.meActor?.profilePhoto
     }
 
     func fetchProjects(token: String) async throws -> [EASProject] {
@@ -104,6 +117,7 @@ private struct ActorData: Decodable, Sendable {
 
 private struct MeActor: Decodable, Sendable {
     let username: String?
+    let profilePhoto: String?
     let accounts: [AccountNode]?
 }
 

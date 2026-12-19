@@ -70,3 +70,7 @@ Divergências do protótipo na implementação: (1) campo "Rótulo" acrescentado
 - 2026-12-18: Figma reorganizado: telas atuais em Popover, Ajustes e Notificação, versões antigas no Histórico, linhas e estados na página Componentes; node-ids inalterados. "Aplicar" desenhado nas telas D04, D07 e D11.
 
 - 2026-12-18 (#103): D13, popover v3 (Figma, seção `76:385`: `76:386` GitHub, `76:525` Só alertas e token recusado, `76:647` servidor, `76:791` tudo certo, `77:284` fixados), aprovada e implementada. Substitui o popover de D09, D10 e D11. Divergências: gráfico curto saiu da linha (o de 24 h segue na expandida); nomes dos serviços só aparecem quando algum parou; botão de erro total virou "Corrigir conta". Outras: textos da Vercel com inicial maiúscula; métricas mostram porcentagem e hora da leitura; ícone normal da menu bar mantém o check, sem cor; com limite de uso, só o GitHub mantém as linhas anteriores; "Corrigir conta" só para token ou acesso.
+- 2026-12-19 (layout, pedido do Lucas): a lista do popover cresce até a altura da tela (visível menos 200 pt) em vez de 360/520 pt.
+- 2026-12-19 (pedido do Lucas): D12 ganha "↑ Subir" e "↓ Descer" para ordenar os servidores.
+- 2026-12-19 (pedido do Lucas): a lista de contas dos Ajustes mostra a foto da conta (inicial do nome quando não há).
+- 2026-12-19: as três mudanças acima (altura do popover, ordem dos servidores, foto da conta) foram aprovadas pelo Lucas no Figma (nodes 83:285, 83:403, 83:504), depois de implementadas.
