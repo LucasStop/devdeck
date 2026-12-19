@@ -90,7 +90,7 @@ flowchart LR
   - Acessibilidade: rótulos de acessibilidade no ícone da menu bar e nos itens do popover; cor nunca é o único sinal de estado.
   - Compatibilidade: macOS 14+ (Sonoma e superiores).
 
-- **Popover v3 (`US-10`, 2026-12-18)**: o CI dos PRs vem de uma chamada GraphQL por conta (`nodes(ids:)`, 100 por vez), depois da busca; falha nela deixa a linha sem estado. Workflows passa a ser buscado com a aba GitHub aberta (chips PRs e Workflows), com ETag e janela de 120 s. Servidor fixado lê métricas a cada ciclo do popover aberto (no máximo a cada 30 s), um SSH por vez; o agendador em segundo plano não lê. "Abrir logs" grava um `.command` temporário só com usuário, host e `journalctl` (caracteres validados) e usa o `ssh` e as chaves do usuário, não a chave do Keychain.
+- **Popover v3 (`US-10`) — aprovado em 2026-12-18 (Lucas)**: o CI dos PRs vem de uma chamada GraphQL por conta (`nodes(ids:)`, 100 por vez), depois da busca; falha nela deixa a linha sem estado. Workflows passa a ser buscado com a aba GitHub aberta (chips PRs e Workflows), com ETag e janela de 120 s. Servidor fixado lê métricas a cada ciclo do popover aberto (no máximo a cada 30 s), um SSH por vez; o agendador em segundo plano não lê. "Abrir logs" grava um `.command` temporário só com usuário, host e `journalctl` (caracteres validados) e usa o `ssh` e as chaves do usuário, não a chave do Keychain.
 
 ## 9. Riscos e dívida conhecida
 - Marcadores das etapas finas são texto do log da Vercel, sem contrato público estável: marcador novo ou mudança de texto cai no fallback (etapas base) e precisa de ajuste em `BuildLogParser`. Validar com um deploy real antes de depender deles.
