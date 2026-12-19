@@ -147,10 +147,17 @@ struct PullRequestRow: Identifiable, Equatable, Sendable {
 struct PopoverNotice: Equatable, Sendable {
     let text: String
     let isTransient: Bool
+    /// O erro se resolve nos Ajustes (token ou acesso); os outros só pedem tempo.
+    let isFixable: Bool
 
     init(_ text: String, error: (any Error)? = nil) {
         self.text = text
-        if case .rateLimited? = error as? APIError { isTransient = true } else { isTransient = false }
+        let apiError = error as? APIError
+        if case .rateLimited? = apiError { isTransient = true } else { isTransient = false }
+        switch apiError {
+        case .unauthorized?, .accessDenied?, .forbidden?: isFixable = true
+        default: isFixable = false
+        }
     }
 }
 

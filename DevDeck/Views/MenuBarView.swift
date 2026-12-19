@@ -172,8 +172,8 @@ struct MenuBarView: View {
         case .nothingMarked:
             notice(nothingMarked)
         case let .failed(message):
-            errorBlock(message, isTransient: PopoverViewModel(store: store, opener: opener, now: .now)
-                .isOnlyRateLimited(tab))
+            errorBlock(message, notices: PopoverViewModel(store: store, opener: opener, now: .now)
+                .failureNotices(tab))
         case .empty:
             emptyText(onlyAlerts ? "Nada pedindo atenção." : empty)
         case .noMatch:
@@ -229,15 +229,17 @@ struct MenuBarView: View {
         showSettings()
     }
 
-    private func errorBlock(_ message: String, isTransient: Bool) -> some View {
+    private func errorBlock(_ message: String, notices: [PopoverNotice]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(message)
                 .font(.caption)
-                .foregroundStyle(isTransient ? .orange : .red)
+                .foregroundStyle(notices.allSatisfy(\.isTransient) ? .orange : .red)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 12) {
-                Button("Corrigir conta", action: fixAccount)
-                    .buttonStyle(.link)
+                if notices.contains(where: \.isFixable) {
+                    Button("Corrigir conta", action: fixAccount)
+                        .buttonStyle(.link)
+                }
                 Button("Tentar de novo", action: refresh)
                     .buttonStyle(.link)
                     .disabled(store.isRefreshing)

@@ -105,8 +105,8 @@ final class PopoverViewModel {
         }
     }
 
-    /// Todas as contas da aba pararam só por limite de uso: o app se resolve sozinho.
-    func isOnlyRateLimited(_ tab: PopoverTab) -> Bool {
+    /// Gravidade do bloco de erro total: um aviso por conta que falhou na aba.
+    func failureNotices(_ tab: PopoverTab) -> [PopoverNotice] {
         let errors: [any Error] = switch tab {
         case .vercel: store.deploymentAccounts.compactMap(\.outcome.error)
         case .github: store.pullRequestAccounts.compactMap(\.outcome.error)
@@ -114,7 +114,7 @@ final class PopoverViewModel {
         case .eas: store.buildAccounts.compactMap(\.outcome.error)
         case .servers: []
         }
-        return !errors.isEmpty && errors.allSatisfy { PopoverNotice("", error: $0).isTransient }
+        return errors.map { PopoverNotice("", error: $0) }
     }
 
     var footerText: String {

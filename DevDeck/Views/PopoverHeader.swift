@@ -115,7 +115,7 @@ struct PopoverNoticeBanner: View {
                 .font(.caption)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            if !notice.isTransient {
+            if notice.isFixable {
                 Button("Corrigir conta", action: onFix)
                     .buttonStyle(.link)
                     .font(.caption)
@@ -179,7 +179,9 @@ private struct TabPickerPreview: View {
 }
 
 #Preview("Aviso — token recusado") {
-    PopoverNoticeBanner(notice: PopoverNotice("A Vercel recusou o token da conta Pessoal.")) {}
+    PopoverNoticeBanner(notice: PopoverNotice(
+        "A Vercel recusou o token da conta Pessoal.", error: APIError.unauthorized
+    )) {}
         .frame(width: 424).padding(8)
 }
 

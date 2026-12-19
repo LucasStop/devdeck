@@ -23,6 +23,8 @@ struct PopoverV3Tests {
     func noticeSeverity() {
         #expect(PopoverNotice("x", error: APIError.rateLimited(retryAfter: nil)).isTransient)
         #expect(!PopoverNotice("x", error: APIError.unauthorized).isTransient)
+        #expect(PopoverNotice("x", error: APIError.unauthorized).isFixable)
+        #expect(!PopoverNotice("x", error: APIError.serverError(statusCode: 503)).isFixable)
     }
 
     @Test("Comandos SSH: porta, prefixo e recusa de texto que viraria shell")
