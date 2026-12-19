@@ -79,3 +79,7 @@ swiftlint --strict                                                              
 ### Popover v3 (US-10) — aprovado em 2026-12-18 (Lucas)
 
 `PopoverV3Tests`: ordem por estado, contador de aba, gravidade do aviso, comandos SSH (incluindo recusa de texto que viraria shell), persistência do alfinete e leitura do GraphQL de CI. `PopoverViewModelTests`: filtro "Só alertas". Visual: previews por estado e conferência do app instalado contra D13.
+
+## Ordem dos servidores e foto da conta (2026-12-19)
+
+`ServerTests` cobre mover o servidor selecionado e os limites da lista; `AccountAvatarTests` cobre a URL da foto por serviço. A altura do popover é conferida no app instalado.

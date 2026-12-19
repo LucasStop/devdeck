@@ -115,3 +115,7 @@ flowchart LR
 - **Domínio:** `StatusStore.workflowRuns` e `workflowAccounts`, com falha por repositório isolada em `partialErrors` (mesmo desenho dos PRs). Sem efeito no estado do ícone.
 - **Carga (o ponto de risco):** com 89 repositórios marcados são 89 chamadas por ciclo. Mitigação: só busca com a aba Workflows aberta (zero custo fora dela), no máximo a cada 120 s, no máximo 4 repositórios em paralelo, ETag, e o mesmo `GitHubBackoff` dos PRs (um limite de taxa pausa as duas buscas). Estimativa: 89 chamadas a cada 120 s, a maioria 304, bem abaixo dos 5.000 por hora e dos 900 pontos por minuto do limite secundário.
 - **Interface:** terceira aba "Workflows" no popover (D08), ao lado de Vercel e GitHub, com contador de execuções em andamento.
+
+## Foto da conta (2026-12-19)
+
+`Account.avatarURL`: GitHub e Vercel têm URL pública pelo login; a Expo entrega `profilePhoto` por GraphQL, guardada em `Account.photoURL`. Sem foto, a tela mostra a inicial do nome.

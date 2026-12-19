@@ -95,6 +95,7 @@ final class SettingsViewModel {
     func reload() async {
         resetDrafts()
         await resolveMissingLogins()
+        await resolveMissingPhotos()
         refreshTokenStates()
         await loadLists(for: .vercel)
         await loadLists(for: .github)
@@ -193,6 +194,7 @@ final class SettingsViewModel {
         tokenDrafts = [:]
 
         commitAccounts()
+        await resolveMissingPhotos()
 
         commitServers()
         settings.refreshIntervalSeconds = intervalSeconds
@@ -254,6 +256,19 @@ final class SettingsViewModel {
         }
         if changed {
             settings.accounts = accounts
+        }
+    }
+
+    private func resolveMissingPhotos() async {
+        for account in accounts where account.service == .eas && account.photoURL == nil {
+            guard let token = readToken(for: account), let photo = await eas.fetchPhotoURL(token: token),
+                  let index = accounts.firstIndex(where: { $0.id == account.id }) else { continue }
+            accounts[index].photoURL = photo
+            settings.accounts = settings.accounts.map { saved in
+                var saved = saved
+                if saved.id == account.id { saved.photoURL = photo }
+                return saved
+            }
         }
     }
 

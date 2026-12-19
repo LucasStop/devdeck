@@ -63,9 +63,7 @@ extension SettingsView {
             Task { await model.selectAccount(account.id) }
         } label: {
             HStack(spacing: 10) {
-                Circle()
-                    .fill(.quaternary)
-                    .frame(width: 22, height: 22)
+                AccountAvatar(url: account.avatarURL, name: account.displayName)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.displayName)
                     Text(account.label)

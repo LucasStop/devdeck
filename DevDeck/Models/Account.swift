@@ -24,6 +24,23 @@ struct Account: Codable, Equatable, Hashable, Identifiable, Sendable {
     var label: String
     /// Login ou username, preenchido quando o token é validado. nil = ainda não validado.
     var login: String?
+    /// Só a Expo precisa: GitHub e Vercel têm foto pública pelo login.
+    var photoURL: String?
+
+    var avatarURL: URL? {
+        guard let login else { return nil }
+        switch service {
+        case .github:
+            return URL(string: "https://github.com")?.appending(path: "\(login).png")
+                .appending(queryItems: [URLQueryItem(name: "size", value: "64")])
+        case .vercel:
+            return URL(string: "https://vercel.com/api/www/avatar/")?.appending(queryItems: [
+                URLQueryItem(name: "u", value: login), URLQueryItem(name: "s", value: "64")
+            ])
+        case .eas:
+            return photoURL.flatMap(URL.init(string:))
+        }
+    }
 
     /// Nome da conta nas telas: o login quando já é conhecido, senão o rótulo.
     var displayName: String { login ?? label }
