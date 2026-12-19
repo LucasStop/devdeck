@@ -259,19 +259,6 @@ final class SettingsViewModel {
         }
     }
 
-    private func resolveMissingPhotos() async {
-        for account in accounts where account.service == .eas && account.photoURL == nil {
-            guard let token = readToken(for: account), let photo = await eas.fetchPhotoURL(token: token),
-                  let index = accounts.firstIndex(where: { $0.id == account.id }) else { continue }
-            accounts[index].photoURL = photo
-            settings.accounts = settings.accounts.map { saved in
-                var saved = saved
-                if saved.id == account.id { saved.photoURL = photo }
-                return saved
-            }
-        }
-    }
-
     private func refreshTokenStates() {
         var states: [UUID: AccountTokenState] = [:]
         for account in accounts {
@@ -322,5 +309,18 @@ final class SettingsViewModel {
         let ofService = accounts(for: service)
         if let current, ofService.contains(where: { $0.id == current }) { return current }
         return ofService.first?.id
+    }
+}
+
+// Fora do corpo da classe (limite de tamanho), no mesmo arquivo por causa do `private(set)`.
+extension SettingsViewModel {
+    func setPhoto(_ photo: String, for id: UUID) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        accounts[index].photoURL = photo
+        settings.accounts = settings.accounts.map { saved in
+            var saved = saved
+            if saved.id == id { saved.photoURL = photo }
+            return saved
+        }
     }
 }

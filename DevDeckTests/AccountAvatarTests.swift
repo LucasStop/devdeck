@@ -1,6 +1,6 @@
+@testable import DevDeck
 import Foundation
 import Testing
-@testable import DevDeck
 
 struct AccountAvatarTests {
     private func account(_ service: AccountService, login: String?, photo: String? = nil) -> Account {
