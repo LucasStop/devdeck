@@ -10,6 +10,7 @@ struct MenuBarView: View {
     @Environment(\.openSettings) private var openSettings
     @State private var tab: PopoverTab
     @State private var query = ""
+    @State private var onlyAlerts = false
     private let opener = SystemURLOpener()
 
     init(store: StatusStore, initialTab: PopoverTab = .vercel) {
@@ -18,15 +19,16 @@ struct MenuBarView: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
-            content(PopoverViewModel(store: store, opener: opener, now: context.date))
+        // 5 s: o tempo decorrido de build e CI anda com o popover aberto.
+        TimelineView(.periodic(from: .now, by: 5)) { context in
+            content(PopoverViewModel(store: store, opener: opener, now: context.date, onlyAlerts: onlyAlerts))
         }
         .padding(8)
         .frame(width: 440)
         .onChange(of: tab) { _, newTab in
             query = ""
-            // A aba Workflows só busca enquanto está aberta (zero custo fora dela).
-            if newTab == .workflows { Task { await store.refreshWorkflows() } }
+            // Workflows só busca com GitHub aberto (o chip mostra a contagem).
+            if newTab.isGitHub { Task { await store.refreshWorkflows() } }
         }
         // App de menu bar (LSUIElement) não fica ativo sozinho: sem isso o campo de busca não recebe teclado.
         .onAppear { NSApplication.shared.activate() }
@@ -40,10 +42,10 @@ struct MenuBarView: View {
         }
     }
 
-    /// Ciclo do popover aberto. Workflows só entra com a aba aberta e respeita a própria janela de 120 s.
+    /// Ciclo do popover aberto. Workflows só entra com GitHub aberto e respeita a própria janela de 120 s.
     private func refreshLive() async {
         await store.refresh(reusingPullRequestsWithin: 120)
-        if tab == .workflows { await store.refreshWorkflows() }
+        if tab.isGitHub { await store.refreshWorkflows() }
     }
 
     @ViewBuilder
@@ -52,21 +54,26 @@ struct MenuBarView: View {
             unconfiguredState
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                PopoverTabPicker(
-                    selection: $tab,
-                    deploymentCount: model.deploymentCount,
-                    pullRequestCount: model.pullRequestCount,
-                    workflowCount: model.workflowCount,
-                    buildCount: model.buildCount,
-                    failingServerCount: model.failingServerCount
-                )
-                PopoverSearchField(query: $query, prompt: searchPrompt)
+                PopoverTabPicker(selection: $tab, badges: badges(model))
+                HStack(spacing: 8) {
+                    PopoverSearchField(query: $query, prompt: searchPrompt)
+                    PopoverChip(title: "Só alertas", isOn: onlyAlerts) { onlyAlerts.toggle() }
+                }
+                if tab.isGitHub {
+                    HStack(spacing: 6) {
+                        PopoverChip(title: "PRs", isOn: tab == .github) { tab = .github }
+                        PopoverChip(
+                            title: model.workflowCount.map { "Workflows · \($0)" } ?? "Workflows",
+                            isOn: tab == .workflows
+                        ) { tab = .workflows }
+                    }
+                }
                 // Até 8 linhas: lista sem scroll, na altura natural. Acima disso: ScrollView de 360 pt.
                 // Sem medir altura: PreferenceKey não atravessa o ScrollView no macOS e ViewThatFits
                 // escolhia o ScrollView com a altura pequena proposta pelo MenuBarExtra (lista sumia).
                 if model.listUnits(for: tab, query: query) > 8 {
                     ScrollView { list(model) }
-                        .frame(height: 360)
+                        .frame(height: tab == .servers && !store.pinnedServers.isEmpty ? 520 : 360)
                 } else {
                     list(model)
                 }
@@ -78,9 +85,17 @@ struct MenuBarView: View {
 
     // MARK: - Cabeçalho
 
+    private func badges(_ model: PopoverViewModel) -> [PopoverTab: TabBadge] {
+        var badges: [PopoverTab: TabBadge] = [:]
+        for tab in [PopoverTab.vercel, .github, .eas, .servers] {
+            badges[tab] = model.badge(for: tab)
+        }
+        return badges
+    }
+
     private var searchPrompt: String {
         switch tab {
-        case .vercel: "Buscar projeto"
+        case .vercel: "Buscar projeto ou branch"
         case .github: "Buscar PR ou repositório"
         case .workflows: "Buscar workflow, repositório ou branch"
         case .eas: "Buscar projeto ou branch"
@@ -98,13 +113,8 @@ struct MenuBarView: View {
     @ViewBuilder
     private func listContent(_ model: PopoverViewModel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(model.accountWarnings(for: tab), id: \.self) { warning in
-                Text(warning)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+            ForEach(model.accountWarnings(for: tab), id: \.text) { warning in
+                PopoverNoticeBanner(notice: warning, onFix: fixAccount)
             }
             switch tab {
             case .vercel:
@@ -162,9 +172,10 @@ struct MenuBarView: View {
         case .nothingMarked:
             notice(nothingMarked)
         case let .failed(message):
-            errorBlock(message)
+            errorBlock(message, notices: PopoverViewModel(store: store, opener: opener, now: .now)
+                .failureNotices(tab))
         case .empty:
-            emptyText(empty)
+            emptyText(onlyAlerts ? "Nada pedindo atenção." : empty)
         case .noMatch:
             emptyText("Nenhum resultado para a busca.")
         case let .rows(rows):
@@ -206,15 +217,29 @@ struct MenuBarView: View {
 
     // MARK: - Estados e blocos
 
-    private func errorBlock(_ message: String) -> some View {
+    /// Abre Ajustes já na aba do serviço.
+    private func fixAccount() {
+        let settingsTab: SettingsTab = switch tab {
+        case .vercel: .vercel
+        case .github, .workflows: .github
+        case .eas: .eas
+        case .servers: .servers
+        }
+        UserDefaults.standard.set(settingsTab.rawValue, forKey: SettingsView.requestedTabKey)
+        showSettings()
+    }
+
+    private func errorBlock(_ message: String, notices: [PopoverNotice]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(message)
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(notices.allSatisfy(\.isTransient) ? .orange : .red)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 12) {
-                Button("Abrir Ajustes", action: showSettings)
-                    .buttonStyle(.link)
+                if notices.contains(where: \.isFixable) {
+                    Button("Corrigir conta", action: fixAccount)
+                        .buttonStyle(.link)
+                }
                 Button("Tentar de novo", action: refresh)
                     .buttonStyle(.link)
                     .disabled(store.isRefreshing)

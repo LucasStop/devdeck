@@ -1,149 +1,16 @@
 import Foundation
 
-enum DeploymentTone: Equatable, Sendable {
-    case success
-    case failure
-    case progress
-    case neutral
-}
-
-/// Estado do deploy como texto e glifo: a cor nunca é o único sinal.
-enum DeploymentPresentation {
-    static func label(for state: DeploymentState) -> String {
-        switch state {
-        case .ready: "Pronto"
-        case .error: "Falhou no build"
-        case .building, .initializing: "Construindo"
-        case .queued: "Na fila"
-        case .canceled: "Cancelado"
-        case .unknown: "Estado desconhecido"
-        }
-    }
-
-    static func symbolName(for state: DeploymentState) -> String {
-        switch state {
-        case .ready: "checkmark"
-        case .error: "xmark"
-        case .building, .initializing, .queued: "circle.lefthalf.filled"
-        case .canceled: "minus"
-        case .unknown: "questionmark"
-        }
-    }
-
-    static func tone(for state: DeploymentState) -> DeploymentTone {
-        switch state {
-        case .ready: .success
-        case .error: .failure
-        case .building, .initializing, .queued: .progress
-        case .canceled, .unknown: .neutral
-        }
-    }
-}
-
-enum RelativeTime {
-    static func label(since date: Date, now: Date) -> String {
-        let seconds = Int(now.timeIntervalSince(date))
-        if seconds < 60 { return "agora" }
-        let minutes = seconds / 60
-        if minutes < 60 { return "há \(minutes) min" }
-        let hours = minutes / 60
-        if hours < 24 { return "há \(hours) h" }
-        let days = hours / 24
-        return days == 1 ? "ontem" : "há \(days) d"
-    }
-}
-
-/// Mensagem de erro de uma fonte. Sempre diz o que houve e o que fazer (DESIGN.md, estado de erro).
-enum SourceFailureMessage {
-    static func text(resource: String, tokenOwner: String, error: any Error) -> String {
-        let head = statusCode(for: error).map { "Não deu para buscar \(resource) (\($0))." }
-            ?? "Não deu para buscar \(resource)."
-        return "\(head) \(tail(tokenOwner: tokenOwner, error: error))"
-    }
-
-    /// Texto de uma parte da busca que falhou enquanto as outras carregaram (ex.: uma organização).
-    static func partialText(scope: String, error: any Error) -> String {
-        let head = statusCode(for: error).map { "\(scope): não deu para buscar (\($0))." }
-            ?? "\(scope): não deu para buscar."
-        return "\(head) \(tail(tokenOwner: "do GitHub", error: error))"
-    }
-
-    /// Só o que ajuda: permissão e token pedem uma ação do usuário, o resto pede tempo.
-    private static func tail(tokenOwner: String, error: any Error) -> String {
-        switch error as? APIError {
-        case .unauthorized?:
-            return "O token \(tokenOwner) expirou ou foi revogado."
-        case .accessDenied?:
-            return "O token \(tokenOwner) não tem acesso (SSO ou política da organização). "
-                + "Autorize o token na organização ou gere outro."
-        case .rateLimited?:
-            return "O limite de uso \(tokenOwner) foi atingido. O app tenta de novo sozinho."
-        default:
-            return "Tente de novo em instantes."
-        }
-    }
-
-    private static func statusCode(for error: any Error) -> Int? {
-        guard let apiError = error as? APIError else { return nil }
-        switch apiError {
-        case .unauthorized: return 401
-        case .forbidden, .accessDenied: return 403
-        case .rateLimited: return 429
-        case let .serverError(statusCode: code): return code
-        case let .httpError(statusCode: code): return code
-        default: return nil
-        }
-    }
-}
-
-/// Aba do popover. A busca e a lista são de uma aba só.
-enum PopoverTab: Hashable, CaseIterable, Sendable {
-    case vercel
-    case github
-    case workflows
-    case eas
-    case servers
-}
-
-enum SourceSection<Row: Equatable & Sendable>: Equatable, Sendable {
-    case notConfigured
-    case nothingMarked
-    /// Primeira busca ainda em andamento (aba Workflows, que só busca ao abrir).
-    case loading
-    case failed(message: String)
-    case empty
-    case noMatch
-    case rows([Row])
-}
-
-struct DeploymentRow: Identifiable, Equatable, Sendable {
-    let id: String
-    let projectName: String
-    let branch: String
-    let detail: String
-    let symbolName: String
-    let tone: DeploymentTone
-    let timeLabel: String
-    let url: URL
-}
-
-struct PullRequestRow: Identifiable, Equatable, Sendable {
-    let id: Int
-    let title: String
-    let repository: String
-    let detail: String
-    let timeLabel: String
-    let url: URL
-}
-
 /// Monta o popover a partir do snapshot do `StatusStore`. Não chama API: só lê o estado já buscado.
 @MainActor
 final class PopoverViewModel {
     let store: StatusStore
-    private let opener: any URLOpening
+    let opener: any URLOpening
     let now: Date
+    /// Filtro "Só alertas".
+    let onlyAlerts: Bool
 
-    init(store: StatusStore, opener: any URLOpening, now: Date) {
+    init(store: StatusStore, opener: any URLOpening, now: Date, onlyAlerts: Bool = false) {
+        self.onlyAlerts = onlyAlerts
         self.store = store
         self.opener = opener
         self.now = now
@@ -162,6 +29,15 @@ final class PopoverViewModel {
     /// Contagem da aba (sem busca): PRs dos repositórios e orgs marcados, de todas as contas.
     var pullRequestCount: Int { pullRequestRows(store.pullRequests).count }
 
+    func badge(for tab: PopoverTab) -> TabBadge? {
+        switch tab {
+        case .vercel: TabBadge(deploymentRows(store.deployments).map(\.state))
+        case .github, .workflows: TabBadge(pullRequestRows(store.pullRequests).map(\.state))
+        case .eas: TabBadge(latestBuilds.map { RowState($0.state) })
+        case .servers: TabBadge(store.servers.map { $0.isUp ? .ok : .failed })
+        }
+    }
+
     func deploymentSection(matching query: String) -> SourceSection<DeploymentRow> {
         if store.markedProjectCount == 0, !store.deploymentsOutcome.isNotConfigured { return .nothingMarked }
         if store.deploymentsOutcome.isNotConfigured { return .notConfigured }
@@ -172,10 +48,10 @@ final class PopoverViewModel {
                 service: .vercel,
                 resource: "os deploys",
                 tokenOwner: "da Vercel"
-            ).joined(separator: "\n"))
+            ).map(\.text).joined(separator: "\n"))
         }
         return Self.section(
-            deploymentRows(store.deployments),
+            alerts(deploymentRows(store.deployments), \.state),
             query: query,
             fields: { [$0.projectName, $0.branch] }
         )
@@ -191,10 +67,10 @@ final class PopoverViewModel {
                 service: .github,
                 resource: "os PRs",
                 tokenOwner: "do GitHub"
-            ).joined(separator: "\n"))
+            ).map(\.text).joined(separator: "\n"))
         }
         return Self.section(
-            pullRequestRows(store.pullRequests),
+            alerts(pullRequestRows(store.pullRequests), \.state),
             query: query,
             fields: { [$0.title, $0.repository] }
         )
@@ -202,7 +78,7 @@ final class PopoverViewModel {
 
     /// Avisos por conta com erro, quando outras contas do serviço trouxeram dados.
     /// Com todas com erro, a seção mostra o erro no lugar da lista.
-    func accountWarnings(for tab: PopoverTab) -> [String] {
+    func accountWarnings(for tab: PopoverTab) -> [PopoverNotice] {
         switch tab {
         case .vercel:
             guard !store.deploymentAccounts.allSatisfy({ $0.outcome.isFailed }) else { return [] }
@@ -227,6 +103,18 @@ final class PopoverViewModel {
         case .servers:
             return []
         }
+    }
+
+    /// Gravidade do bloco de erro total: um aviso por conta que falhou na aba.
+    func failureNotices(_ tab: PopoverTab) -> [PopoverNotice] {
+        let errors: [any Error] = switch tab {
+        case .vercel: store.deploymentAccounts.compactMap(\.outcome.error)
+        case .github: store.pullRequestAccounts.compactMap(\.outcome.error)
+        case .workflows: store.workflowAccounts.compactMap(\.outcome.error)
+        case .eas: store.buildAccounts.compactMap(\.outcome.error)
+        case .servers: []
+        }
+        return errors.map { PopoverNotice("", error: $0) }
     }
 
     var footerText: String {
@@ -258,7 +146,8 @@ final class PopoverViewModel {
         case .servers:
             if case let .rows(items) = serverSection(matching: query) { items.count } else { 1 }
         }
-        return rows + (store.expansion.expanded == nil ? 0 : 4)
+        let pinned = tab == .servers ? store.pinnedServers.count : 0
+        return rows + pinned * 5 + (store.expansion.expanded == nil ? 0 : 4)
     }
 
     func isExpanded(_ key: LineKey) -> Bool {
@@ -310,12 +199,23 @@ final class PopoverViewModel {
         service: AccountService,
         resource: String,
         tokenOwner: String
-    ) -> [String] {
+    ) -> [PopoverNotice] {
         accounts.compactMap { entry in
             guard let error = entry.outcome.error else { return nil }
-            let text = SourceFailureMessage.text(resource: resource, tokenOwner: tokenOwner, error: error)
-            guard let label = store.sharedAccountLabel(for: entry.account.id, service: service) else { return text }
-            return "\(label): \(text)"
+            let shared = store.sharedAccountLabel(for: entry.account.id, service: service)
+            let text: String
+            switch error as? APIError {
+            case .unauthorized?:
+                return PopoverNotice(
+                    "\(service.articleName) recusou o token da conta \(entry.account.label).",
+                    error: error
+                )
+            case .rateLimited?:
+                text = "Limite de uso \(tokenOwner) atingido. O app tenta de novo sozinho."
+            default:
+                text = SourceFailureMessage.text(resource: resource, tokenOwner: tokenOwner, error: error)
+            }
+            return PopoverNotice(shared.map { "\($0): \(text)" } ?? text, error: error)
         }
     }
 
@@ -323,12 +223,12 @@ final class PopoverViewModel {
     func partialMessages<Value: Sendable>(
         _ accounts: [AccountOutcome<Value>],
         service: AccountService
-    ) -> [String] {
+    ) -> [PopoverNotice] {
         accounts.flatMap { entry in
             entry.partialErrors.map { partial in
                 let text = SourceFailureMessage.partialText(scope: partial.scope, error: partial.error)
-                guard let label = store.sharedAccountLabel(for: entry.account.id, service: service) else { return text }
-                return "\(label): \(text)"
+                let shared = store.sharedAccountLabel(for: entry.account.id, service: service)
+                return PopoverNotice(shared.map { "\($0): \(text)" } ?? text, error: partial.error)
             }
         }
     }
@@ -347,11 +247,25 @@ final class PopoverViewModel {
         return matches.isEmpty ? .noMatch : .rows(matches)
     }
 
+    /// Com o filtro ligado, só o que pede atenção.
+    func alerts<Row>(_ rows: [Row], _ state: (Row) -> RowState) -> [Row] {
+        onlyAlerts ? rows.filter { state($0).needsAttention } : rows
+    }
+
     private func deploymentRows(_ deployments: [Deployment]) -> [DeploymentRow] {
         StatusStore.latestPerProject(deployments)
-            .sorted { $0.createdAt > $1.createdAt }
+            .sorted { (RowState($0.state), $1.createdAt) < (RowState($1.state), $0.createdAt) }
             .map { deployment in
-                let state = DeploymentPresentation.label(for: deployment.state)
+                var state = DeploymentPresentation.label(for: deployment.state)
+                var progress: Double?
+                if RowState(deployment.state) == .running {
+                    let elapsed = max(0, now.timeIntervalSince(deployment.buildingAt ?? deployment.createdAt))
+                    state += " há \(DurationText.format(elapsed))"
+                    progress = DeploymentTimeline.averageReadyDuration(
+                        projectId: deployment.projectId,
+                        in: store.deployments
+                    ).map { min(elapsed / $0, 0.95) }
+                }
                 let account = store.sharedAccountLabel(for: deployment.accountId, service: .vercel)
                 return DeploymentRow(
                     id: deployment.id,
@@ -360,29 +274,12 @@ final class PopoverViewModel {
                     detail: [deployment.branch + " · " + state, account].compactMap(\.self).joined(separator: " · "),
                     symbolName: DeploymentPresentation.symbolName(for: deployment.state),
                     tone: DeploymentPresentation.tone(for: deployment.state),
-                    timeLabel: RelativeTime.label(since: deployment.createdAt, now: now),
-                    url: deployment.url
+                    timeLabel: RowState(deployment.state) == .running
+                        ? "" : RelativeTime.label(since: deployment.createdAt, now: now),
+                    url: deployment.url,
+                    state: RowState(deployment.state),
+                    progress: progress
                 )
             }
-    }
-
-    private func pullRequestRows(_ pullRequests: [PullRequest]) -> [PullRequestRow] {
-        pullRequests.map { pullRequest in
-            let role: String? = switch pullRequest.role {
-            case .authored: "seu"
-            case .reviewRequested: "revisão pedida"
-            case .organization: nil
-            }
-            let account = store.sharedAccountLabel(for: pullRequest.accountId, service: .github)
-            let parts = ["\(pullRequest.repository) #\(pullRequest.number)", role, account].compactMap(\.self)
-            return PullRequestRow(
-                id: pullRequest.id,
-                title: pullRequest.title,
-                repository: pullRequest.repository,
-                detail: parts.joined(separator: " · "),
-                timeLabel: RelativeTime.label(since: pullRequest.updatedAt, now: now),
-                url: pullRequest.url
-            )
-        }
     }
 }

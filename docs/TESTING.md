@@ -74,3 +74,8 @@ swiftlint --strict                                                              
 ## v2: EAS e servidores — aprovado em 2026-12-18 (Lucas)
 - `US-08`: contrato do `EASClient` com fixtures; unitários de baseline e deduplicação da falha de build.
 - `US-09`: unitários do `ServerHealthChecker` com HTTP e SFTP falsos (no ar, status 5xx, timeout, autenticação recusada, chave de host trocada) e da cor do ícone; leitura das saídas SSH (válida, com lixo, campo ausente), falha de métricas sem mudar o ícone, estatísticas e descarte do histórico além de 24 h; nenhuma chamada SSH com a linha recolhida e nenhuma nova tentativa durante a suspensão por autenticação recusada. Servidor só SSH: inalcançável ou serviço vigiado parado ou ausente deixa o ícone vermelho; saída do `systemctl` e do `nvidia-smi` (válida, vazia, sem GPU); prefixo de comando aplicado. Conferência manual nos servidores reais.
+
+
+### Popover v3 (US-10)
+
+`PopoverV3Tests`: ordem por estado, contador de aba, gravidade do aviso, comandos SSH (incluindo recusa de texto que viraria shell), persistência do alfinete e leitura do GraphQL de CI. `PopoverViewModelTests`: filtro "Só alertas". Visual: previews por estado e conferência do app instalado contra D13.

@@ -6,6 +6,9 @@ struct MetricBar: Equatable, Identifiable {
     /// De 0 a 1.
     let fraction: Double
     var id: String { title }
+
+    /// Memória, disco e afins acima de 80% ficam vermelhos.
+    var isHigh: Bool { fraction > 0.8 }
 }
 
 enum MetricsPresentation {
@@ -72,17 +75,13 @@ struct ServerMetricsView: View {
             case .unavailable:
                 Text("Métricas indisponíveis.")
             case let .loaded(metrics, readAt):
-                ForEach(MetricsPresentation.bars(metrics)) { bar in
-                    HStack(spacing: 8) {
-                        Text(bar.title).frame(width: 76, alignment: .leading)
-                        ProgressView(value: min(max(bar.fraction, 0), 1))
-                            .accessibilityLabel(bar.title)
-                        Text(bar.value).frame(width: 130, alignment: .leading)
-                    }
+                LazyVGrid(columns: [GridItem(spacing: 8), GridItem(spacing: 8)], spacing: 8) {
+                    ForEach(MetricsPresentation.bars(metrics)) { MetricCard(bar: $0) }
                 }
                 if let seconds = metrics.uptimeSeconds {
-                    Text("\(uptimePrefix) \(MetricsPresentation.uptime(seconds)) · métricas lidas "
-                        + RelativeTime.label(since: readAt, now: now))
+                    Text("\(uptimePrefix) \(MetricsPresentation.uptime(seconds))"
+                        + (metrics.failedServices.map { $0 == 0 ? " · nenhum serviço com falha" : "" } ?? "")
+                        + " · métricas lidas " + RelativeTime.label(since: readAt, now: now))
                 }
             }
         }
@@ -94,7 +93,38 @@ struct ServerMetricsView: View {
     }
 }
 
+struct MetricCard: View {
+    let bar: MetricBar
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(bar.title)
+            Text(bar.value)
+                .font(.callout.weight(.semibold))
+                .foregroundStyle(bar.isHigh ? Color.red : Color.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            ProgressView(value: min(max(bar.fraction, 0), 1))
+                .tint(bar.isHigh ? .red : .accentColor)
+                .accessibilityHidden(true)
+        }
+        .padding(8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+        .accessibilityElement(children: .combine)
+    }
+}
+
 #if DEBUG
+#Preview("Métrica — normal e alta") {
+    HStack {
+        MetricCard(bar: MetricBar(title: "Memória", value: "1,1 de 10,7 GB · 10%", fraction: 0.1))
+        MetricCard(bar: MetricBar(title: "Disco /", value: "900 de 1.007 GB · 89%", fraction: 0.89))
+    }
+    .font(.caption)
+    .frame(width: 424).padding(8)
+}
+
 #Preview("Métricas — lidas") {
     ServerMetricsView(
         state: PreviewData.metrics.map { .loaded($0, readAt: .now) } ?? .unavailable,

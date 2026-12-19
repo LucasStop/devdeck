@@ -19,7 +19,7 @@ Sem UI própria (CLI, API, biblioteca): manter só as seções que existirem (sa
 - Logo / ícone: ícone do app em [design/brand/devdeck-icon.svg](design/brand/devdeck-icon.svg) (fonte) e [devdeck-icon-1024.png](design/brand/devdeck-icon-1024.png); aplicado em `DevDeck/Assets.xcassets/AppIcon.appiconset`. Fundo: só o squircle grafite (gradiente `#3A3D45` para `#121317`), nunca sobre cor. Tamanho mínimo legível: 16 pt (no menor tamanho vale só a silhueta das camadas). Área livre: 100/1024 em cada lado, já embutida no arquivo. O glifo da menu bar não usa o ícone: é o template em `MenuBarStatusIcon.swift` (3 estados), tingido pelo sistema.
 
 ## 2. Princípios de design
-- <PREENCHER: 3-5 princípios que desempatam decisões, ex.: "denso e rápido antes de bonito", "nunca esconder erro">
+- Mostrar o problema primeiro, sem virar dashboard: o que pede atenção vem no topo, no contador e na cor; o que está certo fica quieto.
 
 ## 3. Tokens
 
@@ -169,3 +169,16 @@ Vercel (círculo), GitHub, GitHub Actions e Expo: imagesets template em `Assets.
 - `ServerLineView`: estado em glifo e texto, gráfico curto quando há HTTP e idade da checagem. Estados: no ar, falhou, expandida.
 - `ResponseChart` (Swift Charts): com dados ou vazio; com eixos só no detalhe.
 - `ServerMetricsView` (rótulo, `ProgressView` e valor): lendo, indisponível e lidas.
+
+
+## Componentes do popover v3
+
+| Componente | Estados |
+|---|---|
+| `PopoverTabPicker` | selecionada ou não; sem contador, contador laranja, contador vermelho |
+| `PopoverChip` | ligado, desligado (chips PRs e Workflows, "Só alertas") |
+| `IconBadge` | falha (xis vermelho), rodando (meio círculo laranja), na fila (círculo cinza), ok (check verde), neutro (traço) |
+| `LineBody` | título em até 2 linhas, com ou sem barra de andamento e tempo |
+| `PopoverNoticeBanner` | token recusado ou erro (vermelho, "Corrigir conta"), limite de uso (amarelo) |
+| `MetricCard` | normal, acima de 80% (vermelho) |
+| Linha de servidor | recolhida, expandida, fixada (alfinete azul) |

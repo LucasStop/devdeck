@@ -19,6 +19,13 @@ struct GitHubOrganization: Equatable, Hashable, Identifiable, Sendable {
     let login: String
 }
 
+/// Resumo dos checks do último commit de um PR.
+struct CIStatus: Equatable, Sendable {
+    let state: RowState
+    var startedAt: Date?
+    var progress: Double?
+}
+
 struct PullRequest: Codable, Equatable, Hashable, Identifiable, Sendable {
     let id: Int
     let number: Int
@@ -30,4 +37,11 @@ struct PullRequest: Codable, Equatable, Hashable, Identifiable, Sendable {
     let url: URL
     /// Conta que trouxe o PR. Define o token da linha expandida (checks) e o rótulo no subtítulo.
     var accountId: UUID?
+    /// ID GraphQL, para ler o CI de vários PRs numa chamada só.
+    var nodeId: String?
+    /// nil = sem checks ou não lido.
+    var ci: RowState?
+    /// Início do check mais antigo ainda em andamento, e fração de checks concluídos.
+    var ciStartedAt: Date?
+    var ciProgress: Double?
 }

@@ -1,15 +1,11 @@
 import SwiftUI
 
-/// Abas do popover (Vercel, GitHub, Workflows, EAS, Servidores) com contagem. O contador de Workflows só aparece
-/// depois da primeira busca (`workflowCount == nil` antes disso). Barra própria, não o segmented
-/// nativo: ele não mostra ícone com texto. Cada aba fica na largura do próprio conteúdo.
+/// Abas do popover (Vercel, GitHub, EAS, Servidores). O número é só o que pede atenção: vermelho com falha,
+/// laranja sem. Workflows fica dentro de GitHub (chips). Barra própria: o segmented nativo não mostra
+/// ícone com texto.
 struct PopoverTabPicker: View {
     @Binding var selection: PopoverTab
-    let deploymentCount: Int
-    let pullRequestCount: Int
-    let workflowCount: Int?
-    let buildCount: Int
-    let failingServerCount: Int
+    let badges: [PopoverTab: TabBadge]
 
     private struct Item: Identifiable {
         let tab: PopoverTab
@@ -18,21 +14,12 @@ struct PopoverTabPicker: View {
         var id: PopoverTab { tab }
     }
 
-    private var workflowLabel: String {
-        workflowCount.map { "Workflows \($0)" } ?? "Workflows"
-    }
-
     private var items: [Item] {
         [
-            Item(tab: .vercel, label: "Vercel \(deploymentCount)", icon: Image(.iconVercel)),
-            Item(tab: .github, label: "GitHub \(pullRequestCount)", icon: Image(.iconGitHub)),
-            Item(tab: .workflows, label: workflowLabel, icon: Image(.iconActions)),
-            Item(tab: .eas, label: "EAS \(buildCount)", icon: Image(.iconExpo)),
-            Item(
-                tab: .servers,
-                label: "Servidores \(failingServerCount)",
-                icon: Image(systemName: "rectangle.grid.1x2.fill")
-            )
+            Item(tab: .vercel, label: "Vercel", icon: Image(.iconVercel)),
+            Item(tab: .github, label: "GitHub", icon: Image(.iconGitHub)),
+            Item(tab: .eas, label: "EAS", icon: Image(.iconExpo)),
+            Item(tab: .servers, label: "Servidores", icon: Image(systemName: "server.rack"))
         ]
     }
 
@@ -52,11 +39,12 @@ struct PopoverTabPicker: View {
     }
 
     private func tabButton(_ item: Item) -> some View {
-        let isSelected = selection == item.tab
+        let isSelected = selection == item.tab || (item.tab == .github && selection == .workflows)
+        let badge = badges[item.tab]
         return Button {
-            selection = item.tab
+            if !isSelected { selection = item.tab }
         } label: {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 item.icon
                     .resizable()
                     .scaledToFit()
@@ -65,17 +53,81 @@ struct PopoverTabPicker: View {
                 Text(item.label)
                     .font(.callout)
                     .lineLimit(1)
+                if let badge {
+                    Text("\(badge.count)")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 1)
+                        .background(badge.failed ? Color.red : Color.orange, in: Capsule())
+                }
             }
             .fixedSize()
-            .padding(.horizontal, 5)
+            .padding(.horizontal, 6)
             .padding(.vertical, 4)
-                .contentShape(Rectangle())
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(isSelected ? Color.white : Color.primary)
         .background(isSelected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+        .accessibilityLabel(badge.map {
+            "\(item.label), \($0.count) pedindo atenção\($0.failed ? ", com falha" : "")"
+        } ?? item.label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+}
+
+/// Botão de duas posições: chips "PRs"/"Workflows" e "Só alertas".
+struct PopoverChip: View {
+    let title: String
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.callout)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(isOn ? Color.white : Color.primary)
+        .background(
+            isOn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.quaternary),
+            in: RoundedRectangle(cornerRadius: 6)
+        )
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Faixa de aviso: amarela quando passa sozinha, vermelha com "Corrigir conta" quando pede ação.
+struct PopoverNoticeBanner: View {
+    let notice: PopoverNotice
+    let onFix: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            Text(notice.text)
+                .font(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if notice.isFixable {
+                Button("Corrigir conta", action: onFix)
+                    .buttonStyle(.link)
+                    .font(.caption)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
+        .padding(.bottom, 4)
+    }
+
+    private var tint: Color { notice.isTransient ? .orange : .red }
 }
 
 /// Campo de busca da aba ativa, com lupa e texto de apoio por aba.
@@ -101,27 +153,45 @@ struct PopoverSearchField: View {
 #if DEBUG
 private struct TabPickerPreview: View {
     @State var tab: PopoverTab
-    let workflowCount: Int?
+    var badges: [PopoverTab: TabBadge] = [:]
 
     var body: some View {
-        PopoverTabPicker(
-            selection: $tab,
-            deploymentCount: 3,
-            pullRequestCount: 3,
-            workflowCount: workflowCount,
-            buildCount: 2,
-            failingServerCount: 1
-        )
+        PopoverTabPicker(selection: $tab, badges: badges)
             .frame(width: 424).padding(8)
     }
 }
 
-#Preview("Abas — Vercel") { TabPickerPreview(tab: .vercel, workflowCount: nil) }
-#Preview("Abas — GitHub") { TabPickerPreview(tab: .github, workflowCount: nil) }
-#Preview("Abas — Servidores") { TabPickerPreview(tab: .servers, workflowCount: 3) }
-#Preview("Abas — EAS") { TabPickerPreview(tab: .eas, workflowCount: 3) }
-#Preview("Abas — Workflows com contador") { TabPickerPreview(tab: .workflows, workflowCount: 3) }
-#Preview("Abas — Workflows antes da busca") { TabPickerPreview(tab: .workflows, workflowCount: nil) }
+#Preview("Abas — tudo certo") { TabPickerPreview(tab: .vercel) }
+#Preview("Abas — com falha e em andamento") {
+    var badges: [PopoverTab: TabBadge] = [:]
+    badges[.vercel] = TabBadge([.running])
+    badges[.github] = TabBadge([.failed, .queued])
+    badges[.servers] = TabBadge([.failed])
+    return TabPickerPreview(tab: .github, badges: badges)
+}
+
+#Preview("Chip — ligado e desligado") {
+    HStack {
+        PopoverChip(title: "PRs", isOn: true) {}
+        PopoverChip(title: "Workflows · 2", isOn: false) {}
+    }
+    .padding()
+}
+
+#Preview("Aviso — token recusado") {
+    PopoverNoticeBanner(notice: PopoverNotice(
+        "A Vercel recusou o token da conta Pessoal.", error: APIError.unauthorized
+    )) {}
+        .frame(width: 424).padding(8)
+}
+
+#Preview("Aviso — limite de uso") {
+    PopoverNoticeBanner(notice: PopoverNotice(
+        "Limite de uso da Vercel atingido. O app tenta de novo sozinho.",
+        error: APIError.rateLimited(retryAfter: 60)
+    )) {}
+        .frame(width: 424).padding(8)
+}
 
 private struct SearchFieldPreview: View {
     @State var query: String

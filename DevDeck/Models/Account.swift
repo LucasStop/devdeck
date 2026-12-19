@@ -5,6 +5,15 @@ enum AccountService: String, Codable, CaseIterable, Hashable, Sendable {
     case github
     case vercel
     case eas
+
+    /// Sujeito das frases de aviso.
+    var articleName: String {
+        switch self {
+        case .github: "O GitHub"
+        case .vercel: "A Vercel"
+        case .eas: "A Expo"
+        }
+    }
 }
 
 /// Conta de um serviço (pessoal, da empresa). O token fica no Keychain, na chave `keychainAccount`.

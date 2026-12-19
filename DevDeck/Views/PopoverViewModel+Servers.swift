@@ -7,11 +7,14 @@ struct ServerRow: Identifiable, Equatable, Sendable {
     let isUp: Bool
     let samples: [ServerSample]
     var showsChart = true
-    var timeLabel = ""
     var servicesTitle = ""
+    var hasStoppedService = false
     var servicesLine = ""
     var metrics: ServerMetricsState?
     var uptimePrefix = ""
+    var isPinned = false
+    var sshCommand: String?
+    var logsCommand: String?
 }
 
 extension PopoverViewModel {
@@ -21,7 +24,20 @@ extension PopoverViewModel {
     func serverSection(matching query: String) -> SourceSection<ServerRow> {
         if !store.hasServers { return .notConfigured }
         if store.servers.isEmpty { return .loading }
-        return Self.section(store.servers.map(serverRow), query: query, fields: { [$0.title] })
+        let ordered = store.servers.map { ($0.isUp ? RowState.ok : .failed, $0) }.sorted { $0.0 < $1.0 }
+        return Self.section(alerts(ordered, \.0).map { serverRow($0.1) }, query: query, fields: { [$0.title] })
+    }
+
+    func copy(_ text: String) {
+        opener.copy(text)
+    }
+
+    func runInTerminal(_ command: String) {
+        opener.runInTerminal(command)
+    }
+
+    func togglePin(_ id: UUID) async {
+        await store.togglePin(id)
     }
 
     private func serverRow(_ status: ServerStatus) -> ServerRow {
@@ -32,16 +48,42 @@ extension PopoverViewModel {
             isUp: status.isUp,
             samples: store.history.samples(for: status.id),
             showsChart: status.http != nil,
-            timeLabel: store.lastRefreshAt.map { RelativeTime.label(since: $0, now: now) } ?? "",
             servicesTitle: ServerPresentation.servicesTitle(status),
+            hasStoppedService: ServerPresentation.hasStoppedService(status),
             servicesLine: ServerPresentation.servicesLine(status, metrics: store.serverMetrics[status.id]),
             metrics: status.server.ssh?.readsMetrics == true ? store.serverMetrics[status.id] ?? .loading : nil,
-            uptimePrefix: status.server.ssh?.commandPrefix.contains("wsl") == true ? "WSL ligado há" : "Ligado há"
+            uptimePrefix: status.server.ssh?.commandPrefix.contains("wsl") == true ? "WSL ligado há" : "Ligado há",
+            isPinned: store.pinnedServers.contains(status.id),
+            sshCommand: status.server.ssh.flatMap(ServerPresentation.sshCommand),
+            logsCommand: status.server.ssh.flatMap(ServerPresentation.logsCommand)
         )
     }
 }
 
 enum ServerPresentation {
+    /// nil com usuário ou host fora de `[A-Za-z0-9._:-]`: o texto vai para um shell.
+    static func sshCommand(_ ssh: SSHSettings) -> String? {
+        let allowed = { (text: String) in
+            !text.isEmpty && !text.hasPrefix("-")
+                && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._:-".contains($0)) }
+        }
+        guard allowed(ssh.endpoint.user), allowed(ssh.endpoint.host) else { return nil }
+        let port = ssh.endpoint.port == 22 ? "" : "-p \(ssh.endpoint.port) "
+        return "ssh \(port)\(ssh.endpoint.user)@\(ssh.endpoint.host)"
+    }
+
+    /// Só com serviço vigiado.
+    static func logsCommand(_ ssh: SSHSettings) -> String? {
+        guard !ssh.servicePattern.isEmpty, ssh.hasValidPattern, let base = sshCommand(ssh) else { return nil }
+        let prefix = ssh.commandPrefix.trimmingCharacters(in: .whitespaces)
+        let remote = (prefix.isEmpty ? "" : prefix + " ") + "journalctl -u '\(ssh.servicePattern)' -n 200 --no-pager"
+        return "\(base) " + shellQuoted(remote)
+    }
+
+    private static func shellQuoted(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
     static func state(_ status: ServerStatus) -> String {
         if status.isUp { return "no ar" }
         return status.http?.isUp == true && status.sftp?.isUp == false ? "SFTP falhou" : "falhou"
@@ -87,6 +129,11 @@ enum ServerPresentation {
     static func servicesTitle(_ status: ServerStatus) -> String {
         guard case let .reachable(_, services) = status.ssh, !services.isEmpty else { return "" }
         return noun(services) == "runners" ? "Runners de CI" : "Serviços"
+    }
+
+    static func hasStoppedService(_ status: ServerStatus) -> Bool {
+        guard case let .reachable(_, services) = status.ssh else { return false }
+        return services.contains { !$0.isActive }
     }
 
     static func servicesLine(_ status: ServerStatus, metrics: ServerMetricsState?) -> String {

@@ -74,6 +74,8 @@ final class StatusStore {
     private(set) var isRefreshing = false
     /// Linha expandida do popover (D06). Recarregada a cada `refresh()`.
     let expansion: ExpandedLineStore
+    /// Servidores fixados abertos. Aqui (e não só nos Ajustes) para o popover redesenhar ao clicar no alfinete.
+    private(set) var pinnedServers: Set<UUID> = []
 
     /// Lidos direto dos Ajustes, somados entre as contas: a aba mostra "nada marcado" logo após salvar.
     var markedProjectCount: Int { markedCount(.vercel) { $0.projectIds.count } }
@@ -118,6 +120,7 @@ final class StatusStore {
         self.vercel = vercel
         self.github = github
         self.settings = settings
+        self.pinnedServers = settings.pinnedServers
         self.notifications = notifications
         self.expansion = ExpandedLineStore(keychain: keychain, vercel: vercel, github: github, settings: settings)
     }
@@ -131,6 +134,12 @@ final class StatusStore {
     func toggleExpanded(_ key: LineKey) async {
         await expansion.toggle(key, deployments: deployments, pullRequests: pullRequests)
         await loadMetrics()
+    }
+
+    func togglePin(_ serverId: UUID) async {
+        pinnedServers.formSymmetricDifference([serverId])
+        settings.pinnedServers = pinnedServers
+        await loadMetrics(includePinned: true)
     }
 
     /// `reusingPullRequestsWithin`: se a última busca de PRs for mais recente que isso (e tiver dado certo),
@@ -181,7 +190,8 @@ final class StatusStore {
         lastRefreshAt = Date()
         await notifyNewFailures(deploymentResults, buildResults)
         await expansion.refresh(deployments: deployments, pullRequests: pullRequests)
-        await loadMetrics()
+        // Janela > 0 é o popover aberto; o agendador em segundo plano não conecta nos fixados.
+        await loadMetrics(includePinned: window > 0)
     }
 
     /// Deploys e builds que passaram a falhar. Só avança o baseline quando alguma conta trouxe dados.

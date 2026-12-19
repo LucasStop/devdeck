@@ -121,9 +121,16 @@ extension StatusStore {
         if loadedSources == 0, let first = partialErrors.first {
             return AccountOutcome(account: job.account, outcome: .failed(first.error))
         }
+        // Falha ao ler o CI não apaga a lista: a linha fica sem estado.
+        let nodeIds = pullRequests.compactMap(\.nodeId)
+        let states = (try? await client.fetchCIStates(nodeIds: nodeIds, token: job.token)) ?? [:]
         let tagged = pullRequests.map { pullRequest in
             var copy = pullRequest
             copy.accountId = job.account.id
+            let status = pullRequest.nodeId.flatMap { states[$0] }
+            copy.ci = status?.state
+            copy.ciStartedAt = status?.startedAt
+            copy.ciProgress = status?.progress
             return copy
         }
         return AccountOutcome(account: job.account, outcome: .loaded(tagged), partialErrors: partialErrors)

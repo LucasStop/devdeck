@@ -8,6 +8,7 @@ struct BuildRow: Identifiable, Equatable, Sendable {
     let tone: DeploymentTone
     let timeLabel: String
     let url: URL
+    var state = RowState.neutral
 }
 
 /// Estado do build como texto e glifo: a cor nunca é o único sinal.
@@ -56,8 +57,9 @@ extension PopoverViewModel {
     var buildCount: Int { latestBuilds.count }
 
     /// Uma linha por projeto, perfil e plataforma, como o ícone enxerga; mais novo primeiro.
-    private var latestBuilds: [EASBuild] {
-        StatusStore.latestPerTarget(store.builds).sorted { $0.createdAt > $1.createdAt }
+    var latestBuilds: [EASBuild] {
+        StatusStore.latestPerTarget(store.builds)
+            .sorted { (RowState($0.state), $1.createdAt) < (RowState($1.state), $0.createdAt) }
     }
 
     func buildSection(matching query: String) -> SourceSection<BuildRow> {
@@ -69,17 +71,17 @@ extension PopoverViewModel {
                 service: .eas,
                 resource: "os builds",
                 tokenOwner: "da Expo"
-            ).joined(separator: "\n"))
+            ).map(\.text).joined(separator: "\n"))
         }
         let branches = Dictionary(uniqueKeysWithValues: latestBuilds.map { ($0.id, $0.branch ?? "") })
         return Self.section(
-            latestBuilds.map(buildRow),
+            alerts(latestBuilds, { RowState($0.state) }).map(buildRow),
             query: query,
             fields: { [$0.projectName, $0.detail, branches[$0.id] ?? ""] }
         )
     }
 
-    func buildWarnings() -> [String] {
+    func buildWarnings() -> [PopoverNotice] {
         guard !store.buildAccounts.allSatisfy({ $0.outcome.isFailed }) else { return [] }
         return failureMessages(store.buildAccounts, service: .eas, resource: "os builds", tokenOwner: "da Expo")
     }
@@ -98,7 +100,8 @@ extension PopoverViewModel {
             symbolName: EASPresentation.symbolName(for: build.state),
             tone: EASPresentation.tone(for: build.state),
             timeLabel: RelativeTime.label(since: build.createdAt, now: now),
-            url: build.url
+            url: build.url,
+            state: RowState(build.state)
         )
     }
 }

@@ -12,22 +12,10 @@ struct DeploymentLineView: View {
             accessibilityLabel: "\(row.projectName), \(row.detail), \(row.timeLabel)",
             url: row.url
         ) {
-            HStack(spacing: 10) {
-                IconBadge(symbol: row.symbolName, tint: row.tone.color)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.projectName)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(1)
-                    Text(row.detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Text(row.timeLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            LineBody(
+                state: row.state, title: row.projectName, detail: row.detail,
+                time: row.timeLabel, progress: row.progress
+            )
         }
     }
 }
@@ -44,17 +32,47 @@ struct PullRequestLineView: View {
             accessibilityLabel: "\(row.title), \(row.detail)",
             url: row.url
         ) {
-            HStack(spacing: 10) {
-                IconBadge(symbol: "arrow.triangle.pull", tint: .purple)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.title)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(1)
-                    Text(row.detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+            LineBody(
+                state: row.state, title: row.title, detail: row.detail,
+                time: row.timeLabel, progress: row.progress
+            )
+        }
+    }
+}
+
+/// Conteúdo comum das linhas: ícone do estado, título em até 2 linhas, subtítulo, barra de andamento e tempo.
+struct LineBody: View {
+    let state: RowState
+    let title: String
+    let detail: String
+    var time = ""
+    var progress: Double?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            IconBadge(state: state)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.body.weight(.semibold))
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.primary.opacity(0.65))
+                    .lineLimit(1)
+                if let progress {
+                    ProgressView(value: min(max(progress, 0), 1))
+                        .tint(.orange)
+                        .frame(width: 220)
+                        .accessibilityHidden(true)
                 }
+            }
+            Spacer(minLength: 8)
+            // "agora" repetiria o rodapé.
+            if time != "agora", !time.isEmpty {
+                Text(time)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -69,22 +87,7 @@ struct BuildLineView: View {
         Button {
             model.open(row.url)
         } label: {
-            HStack(spacing: 10) {
-                IconBadge(symbol: row.symbolName, tint: row.tone.color)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.projectName)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(1)
-                    Text(row.detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Text(row.timeLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            LineBody(state: row.state, title: row.projectName, detail: row.detail, time: row.timeLabel)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
@@ -129,22 +132,7 @@ struct WorkflowLineView: View {
         Button {
             model.open(row.url)
         } label: {
-            HStack(spacing: 10) {
-                IconBadge(symbol: row.symbolName, tint: .purple)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(row.title)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(1)
-                    Text(row.detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Text(row.timeLabel)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            LineBody(state: row.state, title: row.title, detail: row.detail, time: row.timeLabel)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .contentShape(Rectangle())
@@ -190,30 +178,50 @@ struct ExpandableLine<Content: View>: View {
     }
 }
 
-/// Ícone quadrado da linha, com glifo e cor do estado.
+/// Ícone quadrado da linha, com glifo, cor e fundo do estado.
 struct IconBadge: View {
-    let symbol: String
-    let tint: Color
+    let state: RowState
 
     var body: some View {
-        Image(systemName: symbol)
+        Image(systemName: state.symbolName)
             .font(.caption.weight(.bold))
-            .foregroundStyle(tint)
+            .foregroundStyle(state.color)
             .frame(width: 24, height: 24)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+            .background(state.color.opacity(0.15), in: RoundedRectangle(cornerRadius: 6))
             .accessibilityHidden(true)
+    }
+}
+
+extension RowState {
+    var color: Color {
+        switch self {
+        case .failed: .red
+        case .running: .orange
+        case .ok: .green
+        case .queued, .neutral: .secondary
+        }
     }
 }
 
 #if DEBUG
 #Preview("IconBadge — estados") {
     HStack(spacing: 12) {
-        IconBadge(symbol: "checkmark", tint: DeploymentTone.success.color)
-        IconBadge(symbol: "xmark", tint: DeploymentTone.failure.color)
-        IconBadge(symbol: "circle.lefthalf.filled", tint: DeploymentTone.progress.color)
-        IconBadge(symbol: "clock", tint: DeploymentTone.neutral.color)
+        IconBadge(state: .failed)
+        IconBadge(state: .running)
+        IconBadge(state: .queued)
+        IconBadge(state: .ok)
+        IconBadge(state: .neutral)
     }
     .padding()
+}
+
+#Preview("Corpo da linha — título longo e andamento") {
+    LineBody(
+        state: .running,
+        title: "feat(data): migrações e interface de armazenamento do catálogo",
+        detail: "acme/loja #23 · CI rodando há 1m 42s", progress: 0.6
+    )
+    .frame(width: 424).padding(8)
 }
 
 #Preview("Linha de deploy — construindo") {
