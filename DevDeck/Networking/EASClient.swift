@@ -35,7 +35,14 @@ struct EASClient: EASClientProtocol {
             "query { meActor { ... on UserActor { profilePhoto } } }",
             token: token
         )
-        return data?.meActor?.profilePhoto
+        return data?.meActor?.profilePhoto.flatMap(Self.httpsURL)
+    }
+
+    /// Só `https` com host entra: a foto vai para o `AsyncImage` e para o UserDefaults.
+    static func httpsURL(_ text: String) -> String? {
+        guard let url = URL(string: text), url.scheme?.lowercased() == "https",
+              url.host?.isEmpty == false else { return nil }
+        return text
     }
 
     func fetchProjects(token: String) async throws -> [EASProject] {

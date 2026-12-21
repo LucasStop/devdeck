@@ -38,7 +38,7 @@ struct Account: Codable, Equatable, Hashable, Identifiable, Sendable {
                 URLQueryItem(name: "u", value: login), URLQueryItem(name: "s", value: "64")
             ])
         case .eas:
-            return photoURL.flatMap(URL.init(string:))
+            return photoURL.flatMap(EASClient.httpsURL).flatMap(URL.init(string:))
         }
     }
 

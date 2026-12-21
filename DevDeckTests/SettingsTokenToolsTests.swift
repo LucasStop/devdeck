@@ -51,6 +51,68 @@ struct SettingsTokenToolsTests {
         #expect(harness.model.tokenTest(for: github.id) == nil)
     }
 
+    @Test("Revelado, apagar o campo não traz o token salvo de volta")
+    func clearingARevealedFieldStaysEmpty() {
+        let model = SettingsHarness.make().model
+        model.toggleTokenReveal(for: github.id)
+        #expect(model.revealedText(for: github.id) == "github-secret-token")
+
+        model.setTokenDraft("", for: github.id)
+
+        #expect(model.revealedText(for: github.id).isEmpty)
+    }
+
+    @Test("Copiar e Testar sabem se há token sem ler o Keychain")
+    func hasTokenFromMemory() {
+        let withToken = SettingsHarness.make().model
+        #expect(withToken.hasToken(for: github))
+        let empty = SettingsHarness.make(tokens: [:]).model
+        #expect(!empty.hasToken(for: github))
+        empty.setTokenDraft("  ", for: github.id)
+        #expect(!empty.hasToken(for: github))
+        empty.setTokenDraft("novo", for: github.id)
+        #expect(empty.hasToken(for: github))
+    }
+
+    @Test("Aplicar oculta os tokens revelados e apaga os resultados de teste")
+    func saveResetsTools() async {
+        let harness = SettingsHarness.make()
+        harness.model.toggleTokenReveal(for: github.id)
+        await harness.model.testToken(for: github.id)
+
+        await harness.model.save()
+
+        #expect(!harness.model.isTokenRevealed(github.id))
+        #expect(harness.model.tokenTest(for: github.id) == nil)
+    }
+
+    @Test("Remover a conta esquece o estado do token dela")
+    func removingAccountForgetsTools() async {
+        let harness = SettingsHarness.make()
+        harness.model.toggleTokenReveal(for: github.id)
+        await harness.model.testToken(for: github.id)
+
+        await harness.model.removeAccount(github.id)
+
+        #expect(!harness.model.isTokenRevealed(github.id))
+        #expect(harness.model.tokenTest(for: github.id) == nil)
+    }
+
+    @Test("Resultado atrasado de um teste antigo não sobrescreve o do token novo")
+    func staleTestResultIsDropped() async {
+        let harness = SettingsHarness.make()
+        let model = harness.model
+        let old = Task { await model.testToken(for: github.id) }
+        model.setTokenDraft("token-ruim", for: github.id)
+        await model.testToken(for: github.id)
+        await old.value
+
+        guard case .failed? = model.tokenTest(for: github.id) else {
+            Issue.record("o resultado do token novo (recusado) deveria ficar")
+            return
+        }
+    }
+
     @Test("Revelar mostra o token do Keychain e o rascunho tem prioridade")
     func revealUsesDraftOverKeychain() {
         let harness = SettingsHarness.make()
@@ -88,11 +150,29 @@ struct SettingsTokenToolsTests {
         #expect(SettingsViewModel.tokenMessage(for: APIError.invalidResponse).contains("Não deu para validar"))
     }
 
-    @Test("Copiar limpa a área de transferência depois do prazo, só se ninguém copiou outra coisa")
-    func clipboardClearsSecret() async {
+    @Test("Copiar marca o segredo como oculto e transitório e o limpa depois do prazo")
+    func clipboardMarksAndClearsSecret() async {
         let board = NSPasteboard(name: NSPasteboard.Name("devdeck.tests.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
 
-        await Clipboard.copySecret("segredo", to: board, clearAfter: .milliseconds(30))
+        let copying = Task { await Clipboard.copySecret("segredo", to: board, clearAfter: .milliseconds(300)) }
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(board.string(forType: .string) == "segredo")
+        #expect(board.types?.contains(Clipboard.concealedType) == true)
+        #expect(board.types?.contains(Clipboard.transientType) == true)
+        await copying.value
+        #expect(board.string(forType: .string) == nil)
+    }
+
+    @Test("Copiar cancelado também limpa; copiar outra coisa no meio preserva a nova")
+    func clipboardCancelAndOverwrite() async {
+        let board = NSPasteboard(name: NSPasteboard.Name("devdeck.tests.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+
+        let cancelled = Task { await Clipboard.copySecret("segredo", to: board, clearAfter: .seconds(30)) }
+        try? await Task.sleep(for: .milliseconds(50))
+        cancelled.cancel()
+        await cancelled.value
         #expect(board.string(forType: .string) == nil)
 
         board.clearContents()

@@ -66,7 +66,8 @@ struct SettingsHarness {
         repositories monitoredRepositories: Set<String> = [],
         accounts: [Account] = [TestAccounts.github, TestAccounts.vercel],
         vercel: FakeVercelClient = makeVercel(),
-        github: FakeGitHubClient = makeGitHub()
+        github: FakeGitHubClient = makeGitHub(),
+        eas: FakeEASClient = FakeEASClient()
     ) -> SettingsHarness {
         let keychain = FakeKeychainStore(tokens)
         let preferences = MemoryPreferences()
@@ -84,6 +85,7 @@ struct SettingsHarness {
             settings: settings,
             vercel: vercel,
             github: github,
+            eas: eas,
             onSaved: { saves.count += 1 }
         )
         return SettingsHarness(

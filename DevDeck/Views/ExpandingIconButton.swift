@@ -37,7 +37,7 @@ struct ExpandingIconButton: View {
             .fixedSize()
             .hidden()
             .background(GeometryReader { proxy in
-                Color.clear.onAppear { titleWidth = proxy.size.width }
+                Color.clear.onChange(of: proxy.size.width, initial: true) { _, width in titleWidth = width }
             })
     }
 }
