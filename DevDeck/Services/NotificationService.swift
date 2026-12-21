@@ -16,12 +16,52 @@ struct NoopNotificationService: NotificationPosting {
     func notifyBuildFailed(_ build: EASBuild) async {}
 }
 
+/// O que uma notificação de falha mostra e carrega (D05 v2).
+struct NotificationContent: Equatable, Sendable {
+    enum Kind: String, Sendable {
+        case deploy = "devdeck.failure.deploy"
+        case build = "devdeck.failure.build"
+
+        var openTitle: String { self == .deploy ? "Abrir logs" : "Abrir build" }
+    }
+
+    let kind: Kind
+    let identifier: String
+    let title: String
+    let subtitle: String?
+    let body: String
+    let url: URL
+    let project: MutedProject
+}
+
+/// O que o toque no banner ou num botão pede ao app.
+enum NotificationResponse: Equatable {
+    case open(URL)
+    case mute(MutedProject)
+
+    static let openActionID = "devdeck.open"
+    static let muteActionID = "devdeck.mute"
+
+    /// Toque no banner e "Abrir" abrem a página; "Silenciar projeto" silencia; dispensar não faz nada.
+    static func make(actionIdentifier: String, userInfo: [String: String]) -> NotificationResponse? {
+        switch actionIdentifier {
+        case UNNotificationDefaultActionIdentifier, openActionID:
+            return userInfo["url"].flatMap(URL.init(string:)).map(NotificationResponse.open)
+        case muteActionID:
+            guard let key = userInfo["muteKey"], let name = userInfo["muteName"] else { return nil }
+            return .mute(MutedProject(key: key, name: name))
+        default:
+            return nil
+        }
+    }
+}
+
 /// Encapsula `UNUserNotificationCenter` atrás de protocolo para testar `NotificationService` sem banner real.
 @MainActor
 protocol UserNotificationCentering {
     func authorizationStatus() async -> UNAuthorizationStatus
     func requestAuthorization(options: UNAuthorizationOptions) async throws -> Bool
-    func add(identifier: String, title: String, body: String) async throws
+    func add(_ content: NotificationContent) async throws
 }
 
 /// Acesso real ao `UNUserNotificationCenter`. Só toca `.current()` sob demanda (nunca no `init`).
@@ -35,17 +75,38 @@ struct SystemUserNotificationCenter: UserNotificationCentering {
         try await UNUserNotificationCenter.current().requestAuthorization(options: options)
     }
 
-    func add(identifier: String, title: String, body: String) async throws {
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: nil)
-        try await UNUserNotificationCenter.current().add(request)
+    func add(_ content: NotificationContent) async throws {
+        let center = UNUserNotificationCenter.current()
+        center.setNotificationCategories(Self.categories)
+        let payload = UNMutableNotificationContent()
+        payload.title = content.title
+        payload.subtitle = content.subtitle ?? ""
+        payload.body = content.body
+        payload.sound = .default
+        payload.categoryIdentifier = content.kind.rawValue
+        payload.userInfo = [
+            "url": content.url.absoluteString,
+            "muteKey": content.project.key,
+            "muteName": content.project.name
+        ]
+        try await center.add(UNNotificationRequest(identifier: content.identifier, content: payload, trigger: nil))
+    }
+
+    private static var categories: Set<UNNotificationCategory> {
+        [NotificationContent.Kind.deploy, .build].reduce(into: []) { result, kind in
+            result.insert(UNNotificationCategory(
+                identifier: kind.rawValue,
+                actions: [
+                    UNNotificationAction(identifier: NotificationResponse.openActionID, title: kind.openTitle),
+                    UNNotificationAction(identifier: NotificationResponse.muteActionID, title: "Silenciar projeto")
+                ],
+                intentIdentifiers: []
+            ))
+        }
     }
 }
 
-/// Envia notificação nativa via `UserNotifications` quando um deploy falha.
+/// Envia notificação nativa via `UserNotifications` quando um deploy ou build falha.
 /// Pede permissão no primeiro uso; permissão negada ou erro do sistema nunca quebram o app.
 @MainActor
 final class NotificationService: NotificationPosting {
@@ -58,22 +119,38 @@ final class NotificationService: NotificationPosting {
     }
 
     func notifyDeployFailed(_ deployment: Deployment) async {
-        await post(
+        let place = "\(deployment.projectName) · \(deployment.branch)"
+        let commit = deployment.commit
+        await post(NotificationContent(
+            kind: .deploy,
             identifier: deployment.id,
-            title: "Deploy falhou",
-            body: "\(deployment.projectName) · \(deployment.branch)"
-        )
+            title: commit == nil ? "Deploy falhou" : "Deploy falhou · \(deployment.projectName)",
+            subtitle: commit.map { [deployment.branch, $0.author].compactMap(\.self).joined(separator: " · ") },
+            body: commit?.summary ?? place,
+            url: deployment.url,
+            project: .vercel(id: deployment.projectId, name: deployment.projectName)
+        ))
     }
 
     func notifyBuildFailed(_ build: EASBuild) async {
         let parts = [build.project.name, build.profile, EASPresentation.platform(build.platform)]
-        await post(identifier: build.id, title: "Build falhou", body: parts.compactMap(\.self).joined(separator: " · "))
+        let commit = build.commit
+        let details = [build.profile, EASPresentation.platform(build.platform), commit?.author]
+        await post(NotificationContent(
+            kind: .build,
+            identifier: build.id,
+            title: commit == nil ? "Build falhou" : "Build falhou · \(build.project.name)",
+            subtitle: commit == nil ? nil : details.compactMap(\.self).joined(separator: " · "),
+            body: commit?.summary ?? parts.compactMap(\.self).joined(separator: " · "),
+            url: build.url,
+            project: .eas(id: build.project.id, name: build.project.name)
+        ))
     }
 
-    private func post(identifier: String, title: String, body: String) async {
+    private func post(_ content: NotificationContent) async {
         guard await ensureAuthorized() else { return }
         do {
-            try await center.add(identifier: identifier, title: title, body: body)
+            try await center.add(content)
         } catch {
             Self.logger.error("Failed to post failure notification: \(error.localizedDescription, privacy: .public)")
         }

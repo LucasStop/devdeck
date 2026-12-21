@@ -19,6 +19,7 @@ final class SettingsStore {
         static let servers = "servers"
         static let hostKeys = "sshHostKeys"
         static let pinnedServers = "pinnedServers"
+        static let mutedProjects = "mutedProjects"
         static let refreshIntervalSeconds = "refreshIntervalSeconds"
         static let notifyOnFailure = "notifyOnFailure"
         static let launchAtLogin = "launchAtLogin"
@@ -134,6 +135,21 @@ final class SettingsStore {
     var pinnedServers: Set<UUID> {
         get { loadJSON(Set<UUID>.self, key: Key.pinnedServers) ?? [] }
         set { saveJSON(newValue, key: Key.pinnedServers) }
+    }
+
+    /// Projetos sem aviso de falha (D05 v2). O popover continua mostrando tudo.
+    var mutedProjects: [MutedProject] {
+        get { loadJSON([MutedProject].self, key: Key.mutedProjects) ?? [] }
+        set { saveJSON(newValue, key: Key.mutedProjects) }
+    }
+
+    func isMuted(_ project: MutedProject) -> Bool {
+        mutedProjects.contains { $0.key == project.key }
+    }
+
+    func mute(_ project: MutedProject) {
+        guard !isMuted(project) else { return }
+        mutedProjects.append(project)
     }
 
     var refreshIntervalSeconds: Int {

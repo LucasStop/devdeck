@@ -5,6 +5,7 @@ struct DevDeckApp: App {
     @State private var store: StatusStore
     private let scheduler: PollingScheduler
     private let settingsModel: SettingsViewModel
+    private let responder: NotificationResponder
 
     init() {
         let keychain = AppKeychain.make()
@@ -24,6 +25,8 @@ struct DevDeckApp: App {
         let scheduler = PollingScheduler(interval: settings.refreshInterval) { await store.refresh() }
         _store = State(initialValue: store)
         self.scheduler = scheduler
+        responder = NotificationResponder(settings: settings)
+        responder.install()
         // Salvar reinicia o ciclo: o refresh roda agora e o novo intervalo passa a valer.
         settingsModel = SettingsViewModel(keychain: keychain, settings: settings, vercel: vercel, github: github) {
             scheduler.setInterval(settings.refreshInterval)

@@ -141,7 +141,8 @@ struct VercelClient: VercelClientProtocol, Sendable {
             createdAt: createdAt,
             url: url,
             buildingAt: item.buildingAt.map { Date(timeIntervalSince1970: Double($0) / 1_000.0) },
-            readyAt: item.ready.map { Date(timeIntervalSince1970: Double($0) / 1_000.0) }
+            readyAt: item.ready.map { Date(timeIntervalSince1970: Double($0) / 1_000.0) },
+            commit: item.meta?.commit
         )
     }
 
@@ -230,10 +231,28 @@ private struct DeploymentMetaDTO: Decodable, Sendable {
     let githubCommitRef: String?
     let gitlabCommitRef: String?
     let bitbucketCommitRef: String?
+    let githubCommitMessage: String?
+    let githubCommitAuthorName: String?
+    let githubCommitSha: String?
+    let gitlabCommitMessage: String?
+    let gitlabCommitAuthorName: String?
+    let gitlabCommitSha: String?
+    let bitbucketCommitMessage: String?
+    let bitbucketCommitAuthorName: String?
+    let bitbucketCommitSha: String?
 
     var branch: String? {
         [githubCommitRef, gitlabCommitRef, bitbucketCommitRef]
             .compactMap { $0 }
             .first { !$0.isEmpty }
+    }
+
+    /// O primeiro provedor git que trouxer algum dado do commit.
+    var commit: CommitInfo? {
+        [
+            CommitInfo(message: githubCommitMessage, author: githubCommitAuthorName, sha: githubCommitSha),
+            CommitInfo(message: gitlabCommitMessage, author: gitlabCommitAuthorName, sha: gitlabCommitSha),
+            CommitInfo(message: bitbucketCommitMessage, author: bitbucketCommitAuthorName, sha: bitbucketCommitSha)
+        ].compactMap { $0 }.first
     }
 }

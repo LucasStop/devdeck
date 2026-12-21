@@ -63,7 +63,8 @@ struct EASClient: EASClientProtocol {
         let data: AppData = try await query(
             """
             query($appId: String!, $limit: Int!) { app { byId(appId: $appId) { builds(offset: 0, limit: $limit) {
-              id status platform buildProfile gitRef createdAt
+              id status platform buildProfile gitRef createdAt gitCommitMessage gitCommitHash
+              initiatingActor { displayName }
             } } } }
             """,
             variables: ["appId": .string(project.id), "limit": .int(limit)],
@@ -166,6 +167,9 @@ private struct BuildNode: Decodable, Sendable {
     let buildProfile: String?
     let gitRef: String?
     let createdAt: String
+    let gitCommitMessage: String?
+    let gitCommitHash: String?
+    let initiatingActor: InitiatingActor?
 
     /// Build com data ilegível fica de fora da lista.
     func build(of project: EASProject) -> EASBuild? {
@@ -179,7 +183,16 @@ private struct BuildNode: Decodable, Sendable {
             platform: platform,
             state: EASBuildState(rawValue: status) ?? .unknown,
             branch: gitRef?.replacingOccurrences(of: "refs/heads/", with: ""),
-            createdAt: date
+            createdAt: date,
+            commit: CommitInfo(
+                message: gitCommitMessage,
+                author: initiatingActor?.displayName,
+                sha: gitCommitHash
+            )
         )
     }
+}
+
+private struct InitiatingActor: Decodable, Sendable {
+    let displayName: String?
 }

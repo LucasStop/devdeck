@@ -56,6 +56,7 @@ final class SettingsViewModel {
     var connectionTests: [UUID: ConnectionTest] = [:]
     private(set) var errorMessage: String?
     let tokenTools = TokenTools()
+    let mutedDraft = MutedDraft()
 
     let keychain: any KeychainStore
     let settings: SettingsStore
@@ -194,6 +195,7 @@ final class SettingsViewModel {
         await resolveMissingPhotos()
 
         commitServers()
+        commitMuted()
         settings.refreshIntervalSeconds = intervalSeconds
         settings.notifyOnFailure = notifyOnFailure
         if launchAtLogin != settings.launchAtLogin {
@@ -241,6 +243,7 @@ final class SettingsViewModel {
         repositorySearch = ""
         errorMessage = nil
         tokenTools.reset()
+        mutedDraft.reset()
     }
 
     /// Login das contas salvas antes desta versão (migração) ou sem validação ainda.

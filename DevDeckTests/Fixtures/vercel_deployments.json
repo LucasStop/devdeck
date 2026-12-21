@@ -23,7 +23,10 @@
       "url": "acme-web-def456.vercel.app",
       "target": "preview",
       "meta": {
-        "githubCommitRef": "feat/checkout"
+        "githubCommitRef": "feat/checkout",
+        "githubCommitMessage": "fix: corrige o total do carrinho\n\nCorpo longo que não entra na notificação.",
+        "githubCommitAuthorName": "Ana Souza",
+        "githubCommitSha": "3a1f9c2d8e7b6a5f4c3d2e1f0a9b8c7d6e5f4a3b"
       }
     },
     {
