@@ -64,7 +64,7 @@ struct SettingsView: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 520, idealWidth: 560, minHeight: 520, idealHeight: 720)
+        .frame(minWidth: 760, idealWidth: 760, minHeight: 560, idealHeight: 700)
         .task { await model.reload() }
         .onChange(of: requestedTab, initial: true) {
             guard let tab = SettingsTab(rawValue: requestedTab) else { return }

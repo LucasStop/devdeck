@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Botão "Testar conexão" e o resultado ao lado (D12 v4).
+/// Botão "Testar conexão" e o resultado ao lado (D12 v4, D15).
 struct ConnectionTestRow: View {
     let state: ConnectionTest?
     let action: () -> Void
@@ -8,6 +8,7 @@ struct ConnectionTestRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Button("Testar conexão", action: action)
+                .help("Experimenta o servidor em edição sem salvar")
                 .disabled(state == .testing)
             switch state {
             case .testing:
