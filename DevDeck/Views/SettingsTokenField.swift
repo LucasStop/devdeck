@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Campo do token com Revelar, Copiar e Testar (D14): ícones; só o primeiro mostra o nome, os outros abrem no hover.
+/// Campo do token com Revelar, Copiar e Testar (D14): ícones fechados; o nome abre no hover do botão.
 /// O token vem do campo ou do Keychain; nada é gravado aqui.
 struct SettingsTokenField: View {
     @Bindable var model: SettingsViewModel
@@ -13,8 +13,7 @@ struct SettingsTokenField: View {
                 field
                 ExpandingIconButton(
                     symbol: model.isTokenRevealed(account.id) ? "eye.slash" : "eye",
-                    title: model.isTokenRevealed(account.id) ? "Ocultar" : "Revelar",
-                    alwaysOpen: true
+                    title: model.isTokenRevealed(account.id) ? "Ocultar" : "Revelar"
                 ) { model.toggleTokenReveal(for: account.id) }
                 ExpandingIconButton(symbol: "doc.on.doc", title: "Copiar") {
                     guard let token = model.currentToken(for: account) else { return }
