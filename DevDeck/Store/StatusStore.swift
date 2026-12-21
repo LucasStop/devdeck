@@ -202,7 +202,8 @@ final class StatusStore {
         if deploymentResults.contains(where: { $0.outcome.value != nil }) {
             let newlyFailed = failureTracker.record(deployments)
             if settings.notifyOnFailure {
-                for deployment in newlyFailed {
+                for deployment in newlyFailed
+                where !settings.isMuted(.vercel(id: deployment.projectId, name: deployment.projectName)) {
                     await notifications.notifyDeployFailed(deployment)
                 }
             }
@@ -210,7 +211,7 @@ final class StatusStore {
         if buildResults.contains(where: { $0.outcome.value != nil }) {
             let newlyFailed = buildFailureTracker.record(builds) { $0.state == .errored }
             if settings.notifyOnFailure {
-                for build in newlyFailed {
+                for build in newlyFailed where !settings.isMuted(.eas(id: build.project.id, name: build.project.name)) {
                     await notifications.notifyBuildFailed(build)
                 }
             }

@@ -85,6 +85,10 @@ struct VercelClientTests {
         #expect(second.state == .error)
         #expect(second.branch == "feat/checkout")
         #expect(second.url == URL(string: "https://acme-web-def456.vercel.app"))
+        #expect(second.commit?.message == "fix: corrige o total do carrinho")
+        #expect(second.commit?.author == "Ana Souza")
+        #expect(second.commit?.sha == "3a1f9c2")
+        #expect(first.commit == nil)
 
         let third = deployments[2]
         #expect(third.id == "dpl_003")

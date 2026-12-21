@@ -105,6 +105,7 @@ struct SettingsView: View {
                 Toggle("Abrir ao iniciar sessão", isOn: $model.launchAtLogin)
                 Toggle("Notificar quando um deploy ou build falhar", isOn: $model.notifyOnFailure)
             }
+            SettingsMutedProjects(model: model)
         }
         .formStyle(.grouped)
     }

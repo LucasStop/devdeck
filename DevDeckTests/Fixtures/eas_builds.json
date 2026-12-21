@@ -1,6 +1,8 @@
 {"data":{"app":{"byId":{"builds":[
   {"id":"b1","status":"ERRORED","platform":"IOS","buildProfile":"production",
-   "gitRef":"refs/heads/main","createdAt":"2026-12-18T10:00:00.000Z"},
+   "gitRef":"refs/heads/main","createdAt":"2026-12-18T10:00:00.000Z",
+   "gitCommitMessage":"chore: atualiza dependências nativas","gitCommitHash":"9e4b2d1c7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d",
+   "initiatingActor":{"displayName":"Bruno Lima"}},
   {"id":"b2","status":"SOMETHING_NEW","platform":"ANDROID","buildProfile":null,
    "gitRef":null,"createdAt":"2026-12-18T09:00:00Z"}
 ]}}}}

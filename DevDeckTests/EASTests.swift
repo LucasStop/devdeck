@@ -43,6 +43,10 @@ struct EASClientTests {
 
         #expect(builds.map(\.state) == [.errored, .unknown])
         #expect(builds.first?.branch == "main")
+        #expect(builds.first?.commit?.message == "chore: atualiza dependências nativas")
+        #expect(builds.first?.commit?.author == "Bruno Lima")
+        #expect(builds.first?.commit?.sha == "9e4b2d1")
+        #expect(builds.last?.commit == nil)
         #expect(builds.first?.url.absoluteString == "https://expo.dev/accounts/acme/projects/meu-app/builds/b1")
     }
 

@@ -30,6 +30,8 @@ struct EASBuild: Equatable, Hashable, Identifiable, Sendable {
     /// Branch ou tag do git, sem o prefixo `refs/heads/`.
     let branch: String?
     let createdAt: Date
+    /// Commit do build e quem disparou, quando a Expo informa. Só enriquece a notificação de falha.
+    var commit: CommitInfo?
 
     var url: URL {
         URL(string: "https://expo.dev/accounts")!

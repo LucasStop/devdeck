@@ -104,7 +104,12 @@ enum PreviewData {
         )
     }
 
-    static func makeSettingsViewModel() -> SettingsViewModel {
+    static let mutedProjects = [
+        MutedProject.vercel(id: "prj_docs", name: "docs-site"),
+        MutedProject.eas(id: PreviewEASClient.project.id, name: PreviewEASClient.project.name)
+    ]
+
+    static func makeSettingsViewModel(muted: [MutedProject] = mutedProjects) -> SettingsViewModel {
         let keychain = makeKeychain(accounts: [
             (githubPersonalAccount, "preview-github-personal"),
             (githubWorkAccount, "preview-github-work"),
@@ -132,6 +137,7 @@ enum PreviewData {
             store.servers = servers
             store.refreshIntervalSeconds = 60
             store.notifyOnFailure = true
+            store.mutedProjects = muted
         }
         return SettingsViewModel(
             keychain: keychain,
