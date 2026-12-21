@@ -3,9 +3,17 @@ import SwiftUI
 /// Aba GitHub (D07): contas, depois token e rótulo da conta selecionada, organizações e repositórios dela.
 extension SettingsView {
     var githubTab: some View {
+        SettingsSplit {
+            accountsSidebar(.github)
+        } detail: {
+            githubDetail
+        }
+    }
+
+    private var githubDetail: some View {
         Form {
-            accountsSection(.github)
             if let account = model.selectedAccount(for: .github) {
+                Section { accountHeader(account) }
                 Section {
                     accountFields(account, tokenKind: "classic")
                     helpText("Crie um token classic em "

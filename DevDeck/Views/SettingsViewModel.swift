@@ -55,6 +55,7 @@ final class SettingsViewModel {
     var sshSecretDrafts: [UUID: String] = [:]
     var connectionTests: [UUID: ConnectionTest] = [:]
     private(set) var errorMessage: String?
+    let tokenTools = TokenTools()
 
     let keychain: any KeychainStore
     let settings: SettingsStore
@@ -154,10 +155,6 @@ final class SettingsViewModel {
         tokenDrafts[id] ?? ""
     }
 
-    func setTokenDraft(_ value: String, for id: UUID) {
-        tokenDrafts[id] = value
-    }
-
     // MARK: - Gravação
 
     /// Ordem: token novo no Keychain (falha para aqui, nada mais muda), validação do login, depois contas e seleções.
@@ -243,6 +240,7 @@ final class SettingsViewModel {
         projectSearch = ""
         repositorySearch = ""
         errorMessage = nil
+        tokenTools.reset()
     }
 
     /// Login das contas salvas antes desta versão (migração) ou sem validação ainda.
@@ -271,7 +269,7 @@ final class SettingsViewModel {
         tokenStates = states
     }
 
-    private func fetchLogin(for service: AccountService, token: String) async throws -> String {
+    func fetchLogin(for service: AccountService, token: String) async throws -> String {
         switch service {
         case .github: try await github.fetchLogin(token: token)
         case .vercel: try await vercel.fetchLogin(token: token)
@@ -322,5 +320,13 @@ extension SettingsViewModel {
             if saved.id == id { saved.photoURL = photo }
             return saved
         }
+    }
+}
+
+extension SettingsViewModel {
+    /// Token digitado. Editar apaga o resultado do último teste.
+    func setTokenDraft(_ value: String, for id: UUID) {
+        tokenDrafts[id] = value
+        tokenTools.tests[id] = nil
     }
 }

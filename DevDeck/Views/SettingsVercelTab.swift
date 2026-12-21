@@ -3,9 +3,17 @@ import SwiftUI
 /// Aba Vercel (D07): contas, depois token, rótulo e time da conta selecionada, e os projetos dela.
 extension SettingsView {
     var vercelTab: some View {
+        SettingsSplit {
+            accountsSidebar(.vercel)
+        } detail: {
+            vercelDetail
+        }
+    }
+
+    private var vercelDetail: some View {
         Form {
-            accountsSection(.vercel)
             if let account = model.selectedAccount(for: .vercel) {
+                Section { accountHeader(account) }
                 Section {
                     accountFields(account, tokenKind: "da Vercel")
                     helpText("Crie em [vercel.com/account/tokens](https://vercel.com/account/tokens) "

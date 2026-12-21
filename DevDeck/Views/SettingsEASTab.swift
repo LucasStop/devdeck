@@ -3,9 +3,17 @@ import SwiftUI
 /// Aba EAS (D11): contas, token da conta selecionada e os projetos monitorados dela.
 extension SettingsView {
     var easTab: some View {
+        SettingsSplit {
+            accountsSidebar(.eas)
+        } detail: {
+            easDetail
+        }
+    }
+
+    private var easDetail: some View {
         Form {
-            accountsSection(.eas)
             if let account = model.selectedAccount(for: .eas) {
+                Section { accountHeader(account) }
                 Section {
                     accountFields(account, tokenKind: "da Expo")
                     helpText("Crie um token em [expo.dev/settings/access-tokens]"

@@ -3,25 +3,35 @@ import SwiftUI
 /// Aba Servidores (D12): lista, adicionar, remover e os campos do servidor selecionado.
 extension SettingsView {
     var serversTab: some View {
-        Form {
-            Section {
-                ForEach(model.servers) { server in
-                    serverRow(server)
-                }
-                HStack {
-                    Button("＋ Adicionar servidor") { model.addServer() }
-                    Spacer()
-                    Button("↑ Subir") { model.moveSelectedServer(by: -1) }
-                        .disabled(model.servers.first?.id == model.selectedServer?.id)
-                    Button("↓ Descer") { model.moveSelectedServer(by: 1) }
-                        .disabled(model.servers.last?.id == model.selectedServer?.id)
-                    Button("− Remover") { model.removeSelectedServer() }
-                        .disabled(model.selectedServer == nil)
-                }
-                .buttonStyle(.link)
-            } header: {
-                Text("Servidores")
+        SettingsSplit {
+            serversSidebar
+        } detail: {
+            serversDetail
+        }
+    }
+
+    private var serversSidebar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Servidores")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ForEach(model.servers) { server in
+                serverRow(server)
             }
+            HStack(spacing: 8) {
+                SettingsIconButton(symbol: "plus", help: "Adicionar servidor") { model.addServer() }
+                SettingsIconButton(symbol: "arrow.up", help: "Subir") { model.moveSelectedServer(by: -1) }
+                    .disabled(model.servers.first?.id == model.selectedServer?.id)
+                SettingsIconButton(symbol: "arrow.down", help: "Descer") { model.moveSelectedServer(by: 1) }
+                    .disabled(model.servers.last?.id == model.selectedServer?.id)
+                SettingsIconButton(symbol: "minus", help: "Remover servidor") { model.removeSelectedServer() }
+                    .disabled(model.selectedServer == nil)
+            }
+        }
+    }
+
+    private var serversDetail: some View {
+        Form {
             if let server = model.selectedServer {
                 Section {
                     serverField("Nome", text: Bindable(model).selectedServerName)

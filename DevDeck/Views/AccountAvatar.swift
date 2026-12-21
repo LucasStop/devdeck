@@ -4,6 +4,7 @@ import SwiftUI
 struct AccountAvatar: View {
     let url: URL?
     let name: String
+    var size: CGFloat = 22
 
     var body: some View {
         AsyncImage(url: isPreview ? nil : url) { image in
@@ -11,9 +12,9 @@ struct AccountAvatar: View {
         } placeholder: {
             Circle()
                 .fill(.quaternary)
-                .overlay(Text(name.prefix(1).uppercased()).font(.caption.weight(.semibold)))
+                .overlay(Text(name.prefix(1).uppercased()).font(.system(size: size * 0.45, weight: .semibold)))
         }
-        .frame(width: 22, height: 22)
+        .frame(width: size, height: size)
         .clipShape(Circle())
         .accessibilityHidden(true)
     }
