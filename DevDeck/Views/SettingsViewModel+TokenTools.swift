@@ -1,17 +1,27 @@
 import Foundation
 import Observation
 
-/// Estado das ferramentas do token nos Ajustes (D14): resultado do teste e quais tokens estão visíveis.
+/// Estado das ferramentas do token nos Ajustes (D14): resultado do teste e tokens visíveis.
 /// Vive só na tela aberta: nada disso é gravado e `reload()` zera tudo.
 @MainActor
 @Observable
 final class TokenTools {
     var tests: [UUID: ConnectionTest] = [:]
-    var revealed: Set<UUID> = []
+    /// Token salvo lido uma vez ao revelar (vazio se não há). Presente = revelado.
+    var revealed: [UUID: String] = [:]
+    /// Teste em andamento por conta: só a tentativa mais recente grava o resultado.
+    var attempts: [UUID: UUID] = [:]
 
     func reset() {
         tests = [:]
-        revealed = []
+        revealed = [:]
+        attempts = [:]
+    }
+
+    func forget(_ id: UUID) {
+        tests[id] = nil
+        revealed[id] = nil
+        attempts[id] = nil
     }
 }
 
@@ -22,15 +32,27 @@ extension SettingsViewModel {
     }
 
     func isTokenRevealed(_ id: UUID) -> Bool {
-        tokenTools.revealed.contains(id)
+        tokenTools.revealed[id] != nil
     }
 
+    /// Revelar lê o Keychain uma vez; ocultar descarta a cópia em memória.
     func toggleTokenReveal(for id: UUID) {
-        if tokenTools.revealed.contains(id) {
-            tokenTools.revealed.remove(id)
-        } else {
-            tokenTools.revealed.insert(id)
+        if tokenTools.revealed[id] != nil {
+            tokenTools.revealed[id] = nil
+        } else if let account = accounts.first(where: { $0.id == id }) {
+            tokenTools.revealed[id] = readToken(for: account) ?? ""
         }
+    }
+
+    /// Texto do campo com o token revelado: o que foi digitado (mesmo vazio) ou, sem rascunho, o token salvo.
+    func revealedText(for id: UUID) -> String {
+        tokenDrafts[id] ?? tokenTools.revealed[id] ?? ""
+    }
+
+    /// Há token para copiar ou testar, sem tocar o Keychain.
+    func hasToken(for account: Account) -> Bool {
+        !tokenDraft(for: account.id).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || tokenState(for: account.id) != .notConfigured
     }
 
     /// Token que as ferramentas usam: o digitado e ainda não salvo; sem rascunho, o do Keychain.
@@ -46,6 +68,8 @@ extension SettingsViewModel {
             tokenTools.tests[id] = .failed("Cole o token antes de testar.")
             return
         }
+        let attempt = UUID()
+        tokenTools.attempts[id] = attempt
         tokenTools.tests[id] = .testing
         let result: ConnectionTest
         do {
@@ -54,8 +78,9 @@ extension SettingsViewModel {
         } catch {
             result = .failed(Self.tokenMessage(for: error))
         }
-        // Token editado durante o teste apaga o estado: o resultado antigo não volta.
-        guard tokenTools.tests[id] == .testing else { return }
+        // Token editado ou novo teste durante a chamada: o resultado antigo não volta.
+        guard tokenTools.attempts[id] == attempt else { return }
+        tokenTools.attempts[id] = nil
         tokenTools.tests[id] = result
     }
 

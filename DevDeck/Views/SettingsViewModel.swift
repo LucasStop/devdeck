@@ -139,7 +139,7 @@ final class SettingsViewModel {
         guard let account = accounts.first(where: { $0.id == id }) else { return }
         accounts.removeAll { $0.id == id }
         removedAccounts.append(account)
-        tokenDrafts[id] = nil
+        forgetTokenState(for: id)
         selectionDrafts[id] = nil
         guard selectedID(for: account.service) == id else { return }
         setSelectedID(accounts(for: account.service).first?.id, for: account.service)
@@ -188,7 +188,7 @@ final class SettingsViewModel {
                 tokenStates[entry.account.id] = .invalid
             }
         }
-        tokenDrafts = [:]
+        clearTokenState()
 
         commitAccounts()
         await resolveMissingPhotos()
@@ -277,11 +277,6 @@ final class SettingsViewModel {
         }
     }
 
-    private func setLogin(_ login: String, for id: UUID) {
-        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
-        accounts[index].login = login
-    }
-
     func readToken(for account: Account) -> String? {
         try? keychain.read(for: account.keychainAccount)
     }
@@ -328,5 +323,27 @@ extension SettingsViewModel {
     func setTokenDraft(_ value: String, for id: UUID) {
         tokenDrafts[id] = value
         tokenTools.tests[id] = nil
+        tokenTools.attempts[id] = nil
+    }
+}
+
+// Estado do token ao salvar, remover ou trocar de conta; no mesmo arquivo por causa do `private(set)`.
+extension SettingsViewModel {
+    /// Depois de "Aplicar": rascunhos, tokens revelados e resultados de teste somem.
+    fileprivate func clearTokenState() {
+        tokenDrafts = [:]
+        tokenTools.reset()
+    }
+
+    fileprivate func forgetTokenState(for id: UUID) {
+        tokenDrafts[id] = nil
+        tokenTools.forget(id)
+    }
+
+    /// Token novo pode ser de outra conta da Expo: a foto antiga sai e `resolveMissingPhotos` busca de novo.
+    fileprivate func setLogin(_ login: String, for id: UUID) {
+        guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
+        accounts[index].login = login
+        if accounts[index].service == .eas { accounts[index].photoURL = nil }
     }
 }

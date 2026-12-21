@@ -20,7 +20,7 @@ struct SettingsTokenField: View {
                     Task { await Clipboard.copySecret(token) }
                 }
                 .help("Copia o token; a área de transferência é limpa em 60 s")
-                .disabled(model.currentToken(for: account) == nil)
+                .disabled(!model.hasToken(for: account))
                 ExpandingIconButton(symbol: "checkmark.shield", title: "Testar", prominent: true) {
                     Task { await model.testToken(for: account.id) }
                 }
@@ -49,9 +49,9 @@ struct SettingsTokenField: View {
         .accessibilityLabel("Token de \(account.displayName)")
     }
 
-    /// Revelado: o token em uso (rascunho ou Keychain). Oculto: só o rascunho, o campo volta vazio depois de salvo.
+    /// Revelado: o rascunho ou, sem rascunho, o token salvo. Oculto: só o rascunho, o campo volta vazio depois de salvo.
     private var shownToken: String {
-        model.isTokenRevealed(account.id) ? (model.currentToken(for: account) ?? "") : model.tokenDraft(for: account.id)
+        model.isTokenRevealed(account.id) ? model.revealedText(for: account.id) : model.tokenDraft(for: account.id)
     }
 
     @ViewBuilder private var result: some View {

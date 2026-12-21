@@ -365,6 +365,16 @@ struct ConnectionTestTests {
         #expect(model.servers.map(\.id) == ids.reversed())
     }
 
+    @Test func movingDownFromTheLoadedFirstServerKeepsTheSelection() {
+        let model = makeModel(FakeSSHRunner(.success([])))
+        for _ in 0..<2 { model.addServer() }
+        let ids = model.servers.map(\.id)
+        model.selectedServerID = nil
+        model.moveSelectedServer(by: 1)
+        #expect(model.servers.map(\.id) == [ids[1], ids[0]])
+        #expect(model.selectedServer?.id == ids[0])
+    }
+
     @Test func testsTheDraftWithoutSaving() async {
         let model = makeModel(FakeSSHRunner(.success([runnerUnit])))
         fillSSH(model)
